@@ -21,7 +21,22 @@ ARCHES = ("arm64", "x64")
 NS = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
 INCLUDE = b"    include /etc/nginx/weekglass-macos-downloads.inc;\n"
 BUTTON = '<a class="button" href="/download/macos">下载 macOS 版 <span aria-hidden="true">↓</span></a>'
-PAGE = """<!DOCTYPE html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>下载 WeekGlass macOS 版</title><style>body{max-width:36rem;margin:12vh auto;padding:0 1.5rem;font:100%/1.65 system-ui,sans-serif;color:#202427}h1{font-size:1.8rem}a{color:inherit}nav{display:flex;gap:.8rem;flex-wrap:wrap;margin:1.5rem 0}nav a{padding:.55rem 1rem;border:1px solid;border-radius:.45rem;text-decoration:none}nav a:first-child{background:#202427;color:white}summary{cursor:pointer}</style><main><a href="/">WeekGlass</a><h1>下载 macOS 版</h1><nav><a href="/download/macos-arm64">Apple 芯片版</a><a href="/download/macos-x64">Intel 版</a></nav><details><summary>如何选择或打开安装包？</summary><p>在苹果菜单的「关于本机」查看芯片。打开 DMG，将 WeekGlass 拖入「应用程序」。此版本未经 Apple 公证；若首次打开时系统提示无法验证开发者，请参阅<a href="https://support.apple.com/zh-cn/102445">Apple 的单个应用打开说明</a>。</p></details></main><footer><a href="https://beian.mps.gov.cn/#/query/webSearch?code=36040202000426" rel="noreferrer" target="_blank"><img src="/assets/weekglass-filing.png" width="18" height="20" alt=""> 赣公网安备36040202000426号</a></footer></html>"""
+PAGE = """<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>下载 WeekGlass macOS 版</title>
+<link rel="icon" href="/assets/weekglass-mark.png" type="image/png">
+<link rel="stylesheet" href="/assets/weekglass.css?v=20261126-filing">
+</head><body>
+<header class="shell top"><a class="brand" href="/"><img src="/assets/weekglass-mark.png" width="34" height="34" alt="">WeekGlass</a></header>
+<main class="shell page">
+  <h1>下载 macOS 版</h1>
+  <p>在苹果菜单的「关于本机」查看芯片或处理器。</p>
+  <nav class="hero-actions" aria-label="选择安装包"><a class="button primary" href="/download/macos-arm64">下载 Apple 芯片版</a><a class="button" href="/download/macos-x64">下载 Intel 版</a></nav>
+  <details><summary>如何安装？</summary><p>打开 DMG，把 WeekGlass 拖入「应用程序」。此版本未经 Apple 公证。如果首次打开时系统提示无法验证开发者，可按<a href="https://support.apple.com/zh-cn/102445">Apple 的说明</a>单独允许 WeekGlass。</p></details>
+</main>
+<footer class="shell footer"><a class="public-security-record" href="https://beian.mps.gov.cn/#/query/webSearch?code=36040202000426" rel="noreferrer" target="_blank"><img src="/assets/weekglass-filing.png" width="18" height="20" alt="">赣公网安备36040202000426号</a></footer>
+</body></html>"""
 
 
 def target(version, arch):
