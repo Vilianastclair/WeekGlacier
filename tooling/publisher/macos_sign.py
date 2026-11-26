@@ -1,0 +1,114 @@
+"""Sign Sparkle archives and appcasts locally. Only the public key leaves the publisher."""
+import argparse
+import base64
+import ctypes
+from ctypes import wintypes as wt
+from pathlib import Path
+import os
+from xml.etree import ElementTree as ET
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+VAULT = Path.home() / ".weekglass-secure" / "macos-sparkle-ed25519.dpapi"
+NS = "http://www.andymatuschak.org/xml-namespaces/sparkle"
+ARCHES = ("arm64", "x64")
+ORIGIN = "https://cloud.viliana.cn"
+
+
+class Blob(ctypes.Structure):
+    _fields_ = [("size", wt.DWORD), ("data", ctypes.c_void_p)]
+
+
+def _protect(raw, encrypt):
+    """Windows DPAPI CurrentUser. Never make a plaintext private-key file."""
+    crypt = ctypes.WinDLL("crypt32", use_last_error=True)
+    mem = ctypes.WinDLL("kernel32", use_last_error=True)
+    mem.LocalFree.argtypes = [ctypes.c_void_p]
+    mem.LocalFree.restype = ctypes.c_void_p
+    buf = ctypes.create_string_buffer(raw)
+    inp = Blob(len(raw), ctypes.addressof(buf))
+    out = Blob()
+    method = crypt.CryptProtectData if encrypt else crypt.CryptUnprotectData
+    method.argtypes = [ctypes.POINTER(Blob), ctypes.c_void_p, ctypes.POINTER(Blob),
+                       ctypes.c_void_p, ctypes.c_void_p, wt.DWORD, ctypes.POINTER(Blob)]
+    try:
+        if not method(ctypes.byref(inp), None, None, None, None, 1, ctypes.byref(out)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return ctypes.string_at(out.data, out.size)
+    finally:
+        ctypes.memset(ctypes.addressof(buf), 0, len(raw))
+        if out.data:
+            ctypes.memset(out.data, 0, out.size)
+            mem.LocalFree(out.data)
+
+
+def signing_key():
+    return Ed25519PrivateKey.from_private_bytes(_protect(VAULT.read_bytes(), False))
+
+
+def initialize():
+    if not VAULT.parent.is_dir():
+        raise ValueError("需要在既有 WeekGlass 发行账户及其受保护签名目录内初始化。")
+    if not VAULT.exists():
+        key = Ed25519PrivateKey.generate()
+        protected = _protect(key.private_bytes_raw(), True)
+        with VAULT.open("xb") as target:
+            target.write(protected)
+            target.flush()
+            os.fsync(target.fileno())
+    return signing_key()
+
+
+def b64(data):
+    return base64.b64encode(data).decode("ascii")
+
+
+def public(key):
+    return b64(key.public_key().public_bytes_raw())
+
+
+def feed_url(arch):
+    if arch not in ARCHES:
+        raise ValueError("未知的 macOS 架构")
+    return f"{ORIGIN}/updates/macos/{arch}/appcast.xml"
+
+
+def appcast(key, *, archive, url, version, build, pinned_key):
+    if public(key) != pinned_key:
+        raise ValueError("本机签名公钥与原生应用内置公钥不匹配")
+    data = archive.read_bytes()
+    ET.register_namespace("sparkle", NS)
+    root = ET.Element("rss", {"version": "2.0"})
+    channel = ET.SubElement(root, "channel")
+    ET.SubElement(channel, "title").text = "WeekGlass"
+    item = ET.SubElement(channel, "item")
+    ET.SubElement(item, "title").text = "WeekGlass " + version
+    ET.SubElement(item, f"{{{NS}}}version").text = str(build)
+    ET.SubElement(item, f"{{{NS}}}shortVersionString").text = version
+    ET.SubElement(item, "enclosure", {"url": url, "type": "application/octet-stream",
+                  "length": str(len(data)), f"{{{NS}}}edSignature": b64(key.sign(data))})
+    body = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+    signature = b64(key.sign(body))
+    return body + f"<!-- sparkle-signatures:\nedSignature: {signature}\nlength: {len(body)}\n-->\n".encode("ascii")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("action", choices=["initialize", "public", "sign-feed"])
+    parser.add_argument("--archive", type=Path)
+    parser.add_argument("--url")
+    parser.add_argument("--version")
+    parser.add_argument("--build", type=int)
+    parser.add_argument("--pinned-key")
+    parser.add_argument("--output", type=Path)
+    a = parser.parse_args()
+    if a.action == "sign-feed":
+        if not all((a.archive,a.url,a.version,a.build,a.pinned_key,a.output)):
+            parser.error("缺少完整的 macOS 更新源参数")
+        from macos_site import target
+        if not any(a.url == target(a.version, arch) and a.url.endswith("/"+a.archive.name) for arch in ARCHES):
+            parser.error("只能为对应的 WeekGlass 正式附件签发更新源")
+        a.output.write_bytes(appcast(signing_key(), archive=a.archive, url=a.url, version=a.version,
+                                     build=a.build, pinned_key=a.pinned_key))
+    else:
+        print(public(initialize() if a.action == "initialize" else signing_key()))

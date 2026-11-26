@@ -1,0 +1,138 @@
+"""Publish accepted native disk images; keep the private build and release channels distinct."""
+import json
+from pathlib import Path
+import tempfile
+
+import cnb
+import macos_candidate as mc
+import macos_site as site
+
+
+def updater_settings(reports, key):
+    for arch, report in reports.items():
+        cfg = report.get("updater") or {}
+        if (cfg.get("public_ed_key") != key or cfg.get("feed_url") != f"{site.ORIGIN}/updates/macos/{arch}/appcast.xml"
+                or not all(cfg.get(k) is True for k in ("require_signed_feed","verify_before_extraction","installer_xpc"))):
+            raise ValueError(f"{arch} 正式包的更新地址、公钥或安装服务与签名频道不一致。")
+
+
+def upgrade_evidence(api, source, run_id, commit, build, path):
+    if not run_id:
+        raise ValueError("正式发布需要真实 macOS 跨版本升级的成功运行编号 --upgrade-run。")
+    prior = path / "upgrade-acceptance.json"
+    if prior.is_file():
+        previous = api.file_json(prior)
+        if previous["run"] == run_id and previous["commit"] == commit and previous["from_build"] == build:
+            return previous
+        raise ValueError("本次发布已有不同的升级验收来源")
+    gh = api.gh_executable()
+    run = json.loads(api.run([gh,"run","view",str(run_id),"--repo",mc.VALIDATION_REPO,"--json",
+                               "conclusion,headSha,event,workflowName,jobs"],timeout=50))
+    if (run.get("conclusion") != "success" or run.get("event") != "push"
+            or run.get("workflowName") != "WeekGlass macOS app update"
+            or not run["jobs"] or any(j["conclusion"] != "success" for j in run["jobs"])):
+        raise ValueError("指定运行未完成正式客户端的真实升级验收")
+    if run["headSha"] != commit:
+        # Fixture-only changes may have a distinct commit. A change to app code,
+        # dependencies or native packaging needs evidence for that actual candidate.
+        api.git(source, "diff", "--exit-code", "--quiet", commit,run["headSha"],"--",
+                "apps/client/lib","apps/client/macos","apps/client/pubspec.yaml","apps/client/pubspec.lock",
+                "packages","tooling/scripts/package-macos.sh")
+    with tempfile.TemporaryDirectory(dir=path,prefix="upgrade-evidence-") as scratch:
+        api.run([gh,"run","download",str(run_id),"--repo",mc.VALIDATION_REPO,"--name",
+                 "WeekGlass macOS upgrade evidence","--dir",scratch],timeout=180)
+        found = list(Path(scratch).rglob("upgrade-result.json"))
+        if len(found) != 1 or not any(Path(scratch).rglob("successor.png")):
+            raise ValueError("真实升级运行缺少新版回执或原生窗口截图")
+        r = api.file_json(found[0])
+        if ("error" in r or r.get("previousBuild") != build or type(r.get("build")) is not int or r["build"] <= build
+                or not all(type(r.get(k)) is int and r[k] > 0 for k in ("pid","previousPid"))
+                or r["pid"] == r["previousPid"] or not all(r.get(k) is True for k in ("schedule","appearance","plannerFrame"))
+                or not (r.get("fileKeychain") is True or r.get("loginRetained") is True)):
+            raise ValueError("新版尚未证明日程、偏好、登录和自动重启后的周历一并可用")
+        record = {"run":run_id,"commit":commit,"test_commit":run["headSha"],"from_build":build,"to_build":r["build"],"receipt":r}
+        api.write_json(prior,record)
+        return record
+
+
+def github_assets(api, source, spec, files, notes, job):
+    tag, commit = spec["tag"],spec["commit"]
+    ref = api.remote_tags(source,tag)[tag]
+    if ref not in (None,commit): raise ValueError("GitHub 版本标签已被其他提交占用")
+    if ref is None: api.push_tag(source,spec)
+    if api.remote_tags(source,tag)[tag] != commit: raise ValueError("公开源码标签与构建提交不同")
+    gh = api.gh_executable()
+    release = api.github_release(tag)
+    if release is None:
+        api.run([gh,"release","create",tag,"--repo",api.REPO,"--verify-tag","--draft","--latest=false",
+                 "--title",f"WeekGlass {spec['version']} macOS","--notes-file",notes],timeout=80)
+        release = api.github_release(tag)
+    names = {p.name for p,_ in files}
+    if (not release or release["prerelease"] or any(a["name"] not in names for a in release["assets"])
+            or (release.get("body") or "").replace("\r\n","\n").strip() != notes.read_text(encoding="utf-8").strip()
+            or job.get("github_id",release["id"]) != release["id"]):
+        raise ValueError("GitHub 已有发行的说明或附件与待发布版本不一致")
+    job["github_id"] = release["id"]
+    api.write_json(spec["path"]/"release.json",job)
+    for asset, expected in files:
+        if not api.verify_asset(release,asset,expected):
+            if not release["draft"]: raise ValueError("GitHub 已公开发行缺少本次附件")
+            api.run([gh,"release","upload",tag,asset,"--repo",api.REPO],timeout=900)
+    release = api.github_release(tag)
+    if set(a["name"] for a in release["assets"]) != names or not all(api.verify_asset(release,p,e) for p,e in files):
+        raise ValueError("GitHub 未返回两个对应签名的 macOS 安装包")
+    return release
+
+
+def publish(api, source, version, build, commit, path, reports, notes, upgrade_run, job):
+    if notes is None or not notes.is_file() or not notes.read_text(encoding="utf-8-sig").strip():
+        raise ValueError("需要 macOS 发行说明")
+    record = path/"release.json"
+    gh = api.gh_executable()
+    api.github_preflight()
+    key = api.run([api.cloud_python(),api.TOOLS/"macos_sign.py","public"]).strip()
+    updater_settings(reports,key)
+    upgrade_evidence(api,source,upgrade_run,commit,build,path)
+    # Check production is ready to register a Mac before making binaries public.
+    api.run(["ssh","-o","BatchMode=yes","-o","StrictHostKeyChecking=yes","wuhan",
+             """docker exec weekglass-api-1 python -c "from weekglass_server.protocol import SPEC; assert 'macos' in SPEC['components']['schemas']['DeviceInput']['properties']['platform']['enum']" """],timeout=30)
+    tag = "v"+version
+    for rel in api.public_releases():
+        if rel["draft"] or rel["prerelease"] or rel["tag_name"] == tag: continue
+        v = rel["tag_name"].removeprefix("v")
+        if any(a["name"] == mc.artifact_name(x,v) for x in mc.ARCHES for a in rel["assets"]):
+            if api.version_tuple(v) >= api.version_tuple(version):
+                raise ValueError("GitHub 已有不低于候选版的 macOS 正式版本")
+    spec = {"version":version,"build":build,"tag":tag,"commit":commit,"path":path}
+    frozen_notes = path/"notes.md"
+    content = notes.read_text(encoding="utf-8-sig").strip()
+    if frozen_notes.exists() and frozen_notes.read_text(encoding="utf-8") != content:
+        raise ValueError("该次发行的记录中已有不同的发行说明")
+    frozen_notes.write_text(content,encoding="utf-8")
+    if not job.get("mode"):
+        if api.remote_tags(source,tag)[tag] or cnb.release_for(tag) or cnb.tag_exists(tag):
+            raise ValueError("新发行的公开标签已被占用")
+        job["mode"]="publish"
+        api.write_json(record,job)
+    files, feeds = [], {}
+    for arch in mc.ARCHES:
+        asset = path/"package"/mc.artifact_name(arch,version)
+        expected = reports[arch]["asset"]
+        cnb_url = site.target(version,arch)
+        feed = path/(arch+"-appcast.xml")
+        api.run([api.cloud_python(),api.TOOLS/"macos_sign.py","sign-feed","--archive",asset,"--url",
+                 cnb_url,"--version",version,"--build",str(build),"--pinned-key",key,"--output",feed],timeout=120)
+        files.append((asset,expected))
+        feeds[arch] = feed.read_bytes()
+    for asset,expected in files:
+        cnb.prepare(version,asset,expected,frozen_notes)
+    release = github_assets(api,source,spec,files,frozen_notes,job)
+    # Both immutable disk images exist in both drafts before either is promoted.
+    if release["draft"]:
+        api.run([gh,"release","edit",tag,"--repo",api.REPO,"--draft=false","--latest=false"],timeout=65)
+    links = [api.verify_download(tag,a,e) for a,e in files]
+    mirror = [cnb.promote(version,a,e)["url"] for a,e in files]
+    routes = site.switch(version,build,feeds)
+    job.update(stage="published",github=links,cnb=mirror,website=routes,upgrade_run=upgrade_run)
+    api.write_json(record,job)
+    api.announce("macOS 已正式上线："+routes["url"])

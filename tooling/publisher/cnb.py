@@ -99,6 +99,8 @@ def target(version, name):
         endpoint = "/download/windows"
     elif name == f"WeekGlass-Android-{version}-arm64.apk":
         endpoint = "/download/WeekGlass-Android-arm64.apk"
+    elif name in {f"WeekGlass-macOS-{a}-{version}.dmg" for a in ("arm64", "x64")}:
+        endpoint = "/download/macos-" + name.split("-")[2]
     else:
         raise CnbError("安装包名称与 CNB 发行版本或平台不符。")
     return "v" + version, f"{WEB}/{REPO}/-/releases/download/v{version}/{name}", CLOUD + endpoint
@@ -244,7 +246,7 @@ def current_download(endpoint, extension):
     return {"url": location, "bytes": range_probe(location, match[2])}
 
 
-def preflight(version, installer_name, *, resume=False):
+def preflight(version, installer_name, *, resume=False, expected=None):
     tag, url, current = target(version, installer_name)
     authenticate()
     repo = api("repositories", "get-by-id")
@@ -264,7 +266,16 @@ def preflight(version, installer_name, *, resume=False):
         url, installer_name, asset.get("size") if asset else None,
         missing_ok=not asset or release.get("draft", False),
     )
-    if existing is not None and (not resume or not asset or release.get("draft")):
+    if existing is not None and resume and asset and release.get("draft"):
+        # On CNB, a draft's exact URL can be served before the release is listed.
+        # Resume only for the job's authenticated attachment, with matching bytes.
+        if not expected:
+            raise CnbError("恢复可匿名读取的草稿附件需要本次作业已核验的安装包摘要。")
+        if not verify_metadata(asset, expected):
+            with download(url) as response:
+                check_filename(response, installer_name)
+                verify_stream(response, expected)
+    elif existing is not None and (not resume or not asset):
         raise CnbError(f"CNB 已有可匿名访问的同名附件：{installer_name}。")
     return {
         "repo": REPO, "access": repo["access"], "url": url,

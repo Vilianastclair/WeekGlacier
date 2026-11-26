@@ -116,6 +116,13 @@ class WorkflowTests(unittest.TestCase):
         probe.assert_called_once_with(URL, NAME, len(BODY), missing_ok=True)
         current.assert_called_once_with(ENDPOINT, ".exe")
 
+    def test_resume_publicly_fetchable_draft_requires_matching_job_artifact(self):
+        cnb.prepare(VERSION, self.installer, EXPECTED, self.notes)
+        with patch.object(cnb, "range_probe", return_value=len(BODY)), patch.object(cnb, "current_download"):
+            self.assertEqual(cnb.preflight(VERSION, NAME, resume=True, expected=EXPECTED)["state"], "draft")
+            with self.assertRaises(cnb.CnbError):
+                cnb.preflight(VERSION, NAME, resume=True, expected={**EXPECTED, "digest": "sha256:" + "f"*64})
+
     def test_missing_cnb_digest_uses_authenticated_file_while_draft(self):
         cnb.prepare(VERSION, self.installer, EXPECTED, self.notes)
         self.fake.release["assets"][0].pop("hash_algo")

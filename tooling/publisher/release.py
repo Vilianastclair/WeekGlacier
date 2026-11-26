@@ -600,30 +600,39 @@ def check_destinations(platform, source, spec, job):
     return failures
 
 
-def prepare_macos(source, action, validation_run):
-    if action not in ("plan", "prepare"):
-        raise ReleaseError("macOS 正式发布入口仍需通过跨版本和线上兼容验收。")
+def prepare_macos(source, action, validation_run, notes=None, upgrade_run=None):
+    if action == "publish-download":
+        raise ReleaseError("macOS 需用 publish 同时发布安装包和已签名的自动更新源。")
     if not validation_run or validation_run < 1:
-        raise ReleaseError("请用 --validation-run 指定双架构 macOS 验收运行编号。")
+        raise ReleaseError("请用 --validation-run 指定正式 macOS 候选的验收编号。")
     version, build, commit = source_identity(source)
     path = JOBS / f"macos-{version}+{build}"
     gh = gh_executable()
     announce(f"源码：{version}+{build}  {commit[:12]}")
     if action == "plan":
         destination("macOS 验收", macos_candidate.verify_run, gh, run, validation_run, commit)
-        announce("Apple Silicon 和 Intel 的原生构建与运行通过。")
+        announce("两种架构的 macOS 发行候选已完成原生构建及启动。")
         return
-    with release_lock():
+    with contextlib.ExitStack() as locks:
+        locks.enter_context(release_lock("macos-package.lock"))
+        if action == "publish":
+            locks.enter_context(release_lock())
         record = path / "release.json"
-        if record.is_file():
-            prior = file_json(record)
-            if (prior.get("commit"), prior.get("validation_run")) != (commit, validation_run):
-                raise ReleaseError("该构建已有其他来源的验收记录，请使用原运行编号。")
+        prior = file_json(record) if record.is_file() else {}
+        if prior and (prior.get("commit"), prior.get("validation_run")) != (commit, validation_run):
+            raise ReleaseError("同一构建已有其他来源的候选，请使用原运行编号。")
         reports = destination("macOS 验收", macos_candidate.prepare, gh, run, validation_run,
                               commit, version, build, path / "package")
-        write_json(record, {"platform": "macos", "version": version, "build": build, "commit": commit,
-                            "validation_run": validation_run, "stage": "prepared", "builds": reports})
-    announce(f"两种架构的 macOS 安装包已核验。发布记录：{record}")
+        if not prior:
+            prior = {"platform":"macos","version":version,"build":build,"commit":commit,
+                     "validation_run":validation_run,"stage":"prepared","builds":reports}
+            write_json(record,prior)
+        if action == "publish":
+            import macos_release
+            destination("macOS 正式发布", macos_release.publish, sys.modules[__name__], source,
+                        version, build, commit, path, reports, notes, upgrade_run, prior)
+        else:
+            announce(f"两种架构的 DMG 已核验：{record}")
 
 
 def main(argv=None):
@@ -636,12 +645,13 @@ def main(argv=None):
     parser.add_argument("--source", type=Path, help="Git 工作区路径，默认使用目标平台的开发工作区")
     parser.add_argument("--notes", type=Path)
     parser.add_argument("--validation-run", type=int, help="macOS 双架构验收运行编号")
+    parser.add_argument("--upgrade-run", type=int, help="macOS 单次真实升级验收运行编号")
     args = parser.parse_args(argv)
     platform_source = {"windows-x64": "windows", "android-arm64": "android", "macos": "macos"}[args.platform]
     source = (args.source or ROOT.parent / "source" / platform_source).absolute()
     try:
         if args.platform == "macos":
-            prepare_macos(source, args.action, args.validation_run)
+            prepare_macos(source, args.action, args.validation_run, args.notes, args.upgrade_run)
             return 0
         if args.action == "plan":
             spec, job = inspect(source, args.platform, plan_only=True)
