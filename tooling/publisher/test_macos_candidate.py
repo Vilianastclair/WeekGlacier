@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import Mock
 
 import macos_candidate as candidate
+from macos_release import accepted_upgrade
 
 
 COMMIT = "c" * 40
@@ -14,6 +15,18 @@ BUILD = 57
 
 
 class MacOSCandidateTests(unittest.TestCase):
+    def test_release_requires_the_same_disk_image_and_an_uninterrupted_account(self):
+        r = dict(journey_run=23, candidate_run=22, previousBuild=61, build=62,
+                 previousPid=34, pid=36, application="com.viliana.weekglass",
+                 credentialOwner="com.viliana.weekglass.account", protected_request="/v1/me/account",
+                 authorization_after_upgrade="none", authorization_ui_seen=False)
+        r.update(dict.fromkeys(("same_bundle_path","sparkle_relaunch","schedule","appearance","plannerFrame",
+                                "sameAccountAndDevice","authenticatedAccountRequest","baseline_label","successor_label"), True))
+        self.assertTrue(accepted_upgrade(r, 23, 22, 61))
+        for change in (dict(candidate_run=21), dict(authorization_ui_seen=True), dict(successor_label=False)):
+            with self.subTest(change=change):
+                self.assertFalse(accepted_upgrade(r | change, 23, 22, 61))
+
     def fixture(self, directory, arch, **options):
         name = candidate.artifact_name(arch, VERSION)
         image = directory / name

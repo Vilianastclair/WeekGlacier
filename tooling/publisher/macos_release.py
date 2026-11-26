@@ -18,13 +18,27 @@ def updater_settings(reports, key):
             raise ValueError(f"{arch} 正式包的更新地址、公钥或安装服务与签名频道不一致。")
 
 
-def upgrade_evidence(api, source, run_id, commit, build, path):
+def accepted_upgrade(r, run_id, package_run, build):
+    return (isinstance(r,dict) and "error" not in r and r.get("journey_run") == run_id
+            and r.get("candidate_run") == package_run and r.get("previousBuild") == build
+            and type(r.get("build")) is int and r["build"] > build
+            and all(type(r.get(k)) is int and r[k] > 0 for k in ("pid","previousPid"))
+            and r["pid"] != r["previousPid"] and r.get("application") == "com.viliana.weekglass"
+            and r.get("credentialOwner") == "com.viliana.weekglass.account"
+            and r.get("protected_request") == "/v1/me/account"
+            and r.get("authorization_after_upgrade") == "none" and r.get("authorization_ui_seen") is False
+            and all(r.get(k) is True for k in ("same_bundle_path","sparkle_relaunch","schedule","appearance",
+                    "plannerFrame","sameAccountAndDevice","authenticatedAccountRequest","baseline_label","successor_label")))
+
+
+def upgrade_evidence(api, source, run_id, package_run, commit, build, path):
     if not run_id:
         raise ValueError("正式发布需要真实 macOS 跨版本升级的成功运行编号 --upgrade-run。")
     prior = path / "upgrade-acceptance.json"
     if prior.is_file():
         previous = api.file_json(prior)
-        if previous["run"] == run_id and previous["commit"] == commit and previous["from_build"] == build:
+        if (previous["run"] == run_id and previous["commit"] == commit and previous["from_build"] == build
+                and accepted_upgrade(previous["receipt"],run_id,package_run,build)):
             return previous
         raise ValueError("本次发布已有不同的升级验收来源")
     gh = api.gh_executable()
@@ -47,11 +61,7 @@ def upgrade_evidence(api, source, run_id, commit, build, path):
         if len(found) != 1 or not any(Path(scratch).rglob("successor.png")):
             raise ValueError("真实升级运行缺少新版回执或原生窗口截图")
         r = api.file_json(found[0])
-        if ("error" in r or r.get("previousBuild") != build or type(r.get("build")) is not int or r["build"] <= build
-                or not all(type(r.get(k)) is int and r[k] > 0 for k in ("pid","previousPid"))
-                or r["pid"] == r["previousPid"] or not all(r.get(k) is True for k in ("schedule","appearance","plannerFrame"))
-                or r.get("authentication") != "existingKeychain" or not all(r.get(k) is True
-                    for k in ("fileKeychain", "sameAccountAndDevice", "authenticatedAccountRequest"))):
+        if not accepted_upgrade(r, run_id, package_run, build):
             raise ValueError("新版尚未证明日程、偏好、登录和自动重启后的周历一并可用")
         record = {"run":run_id,"commit":commit,"test_commit":run["headSha"],"from_build":build,"to_build":r["build"],"receipt":r}
         api.write_json(prior,record)
@@ -101,7 +111,7 @@ def publish(api, source, version, build, commit, path, reports, notes, upgrade_r
     api.github_preflight()
     key = api.run([api.cloud_python(),api.TOOLS/"macos_sign.py","public"]).strip()
     updater_settings(reports,key)
-    upgrade_evidence(api,source,upgrade_run,commit,build,path)
+    upgrade_evidence(api,source,upgrade_run,job["validation_run"],commit,build,path)
     # Check production is ready to register a Mac before making binaries public.
     api.run(["ssh","-o","BatchMode=yes","-o","StrictHostKeyChecking=yes","wuhan",
              """docker exec weekglass-api-1 python -c "from weekglass_server.protocol import SPEC; assert 'macos' in SPEC['components']['schemas']['DeviceInput']['properties']['platform']['enum']" """],timeout=30)
