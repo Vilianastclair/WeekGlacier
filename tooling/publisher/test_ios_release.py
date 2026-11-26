@@ -71,7 +71,6 @@ class IosReleaseTests(unittest.TestCase):
         self.enterContext(patch.object(app, "source_identity", return_value=(self.version, self.build, self.commit)))
         self.enterContext(patch.object(app, "github_preflight"))
         self.enterContext(patch.object(app, "public_releases", return_value=[]))
-        self.enterContext(patch.object(app, "github_release", side_effect=lambda _: deepcopy(self.gh)))
         self.enterContext(patch.object(app, "get_public_json", side_effect=lambda _: deepcopy(self.gh)))
         self.enterContext(patch.object(app, "remote_tags", side_effect=lambda *a: {tag: self.ref}))
         self.enterContext(patch.object(app, "push_tag", side_effect=lambda *a, dry_run=False:
@@ -86,6 +85,21 @@ class IosReleaseTests(unittest.TestCase):
             response.status, response.headers = 200, {"Content-Length": str(len(raw))}
             return response
         self.enterContext(patch.object(app, "urlopen", side_effect=head))
+        def gh_api(*args):
+            if args[:2] == ("--method", "POST"):
+                events.append("gh_draft")
+                request = app.file_json(args[-1])
+                self.assertEqual(request["target_commitish"], self.commit)
+                self.assertEqual(request["make_latest"], "false")
+                self.assertTrue(request["prerelease"] and request["draft"])
+                self.gh = dict(**request, id=9, assets=[], html_url="https://example.test/release")
+                return json.dumps(self.gh)
+            if args[0].endswith("/releases/9"):
+                return json.dumps(self.gh)
+            return json.dumps(self.jobs if args[0].endswith("/jobs") else self.run)
+        self.enterContext(patch.object(app, "gh_api", side_effect=gh_api))
+        # A newly created draft is not immediately visible in the tag listing.
+        self.enterContext(patch.object(app, "github_release", return_value=None))
         def cli(command, **kwargs):
             if command[1:3] == ["run", "download"]:
                 events.append("download")
@@ -96,12 +110,6 @@ class IosReleaseTests(unittest.TestCase):
                 app.write_json(ipa.with_suffix(".json"), dict(commit=self.commit, version=self.version, build=self.build,
                                arch="arm64", platform="iphoneos", signing="unsigned", device_release_verified=True,
                                asset={"name": name, **self.expected}))
-            elif command[2] == "create":
-                events.append("gh_draft")
-                for flag in ("--draft", "--prerelease", "--latest=false", "--verify-tag"):
-                    self.assertIn(flag, command)
-                self.gh = dict(id=9, name=command[command.index("--title") + 1], draft=True, prerelease=True,
-                               body=Path(command[-1]).read_text(encoding="utf-8"), assets=[], html_url="https://example.test/release")
             elif command[2] == "upload":
                 events.append("gh_asset")
                 self.gh["assets"].append(dict(name=name, state="uploaded", size=len(raw),

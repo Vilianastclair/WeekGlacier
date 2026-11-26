@@ -413,6 +413,29 @@ def github_release(tag):
     return items[0] if items else None
 
 
+def recorded_github_release(tag, job, preview):
+    if preview and job.get("github_release_id") is not None:
+        release = json.loads(gh_api(f"repos/{REPO}/releases/{int(job['github_release_id'])}"))
+        if (release.get("id"), release.get("tag_name")) != (job["github_release_id"], tag):
+            raise ReleaseError("GitHub 草稿编号与源码标签不一致。")
+        return release
+    return github_release(tag)
+
+
+def create_preview_draft(spec, notes):
+    # The release list can lag immediately after creation. The POST response
+    # contains the new draft and its stable ID; drafts cannot be fetched by tag.
+    with tempfile.TemporaryDirectory(prefix="github-draft-", dir=spec["path"]) as tmp:
+        payload = Path(tmp) / "draft.json"
+        write_json(payload, {"tag_name": spec["tag"], "target_commitish": spec["commit"], "name": spec["title"],
+                             "body": notes.read_text(encoding="utf-8"), "draft": True, "prerelease": True,
+                             "make_latest": "false"})
+        result = json.loads(gh_api("--method", "POST", f"repos/{REPO}/releases", "--input", payload))
+    if result.get("tag_name") != spec["tag"] or result.get("draft") is not True:
+        raise ReleaseError("GitHub 创建预览草稿后未返回指定的草稿记录。")
+    return result
+
+
 def verify_asset(release, installer, expected):
     same_name = [a for a in release["assets"] if a["name"] == installer.name]
     if not same_name:
@@ -462,14 +485,17 @@ def prepare_github(source, spec, job, installer, notes):
         push_tag(source, spec)
     if remote_tags(source, tag)[tag] != spec["commit"]:
         raise ReleaseError("远端 Git 标签未指向本次源码提交。")
-    release = github_release(tag)
+    release = recorded_github_release(tag, job, preview)
     gh = gh_executable()
-    if release is None:
+    if release is None and preview:
+        release = create_preview_draft(spec, notes)
+    elif release is None:
         run([gh, "release", "create", tag, "--repo", REPO, "--verify-tag", "--draft",
-             *(["--prerelease", "--latest=false"] if preview else []),
              "--title", title, "--notes-file", notes], timeout=60)
         release = github_release(tag)
-    if (not release or release["prerelease"] is not preview or (preview and release.get("name") != title)
+    if not release:
+        raise ReleaseError("GitHub 发行列表暂未返回新建草稿，请用原命令继续。")
+    if (release["prerelease"] is not preview or (preview and release.get("name") != title)
             or (release.get("body") or "").replace("\r\n", "\n").strip() != notes.read_text(encoding="utf-8")):
         raise ReleaseError("GitHub 已有发行记录与本次发行说明不一致。")
     if job.get("github_release_id") not in (None, release["id"]) or any(
@@ -481,7 +507,7 @@ def prepare_github(source, spec, job, installer, notes):
     if release["draft"] and len(starter) == len(release["assets"]) == 1 and starter[0]["size"] == 0:
         # GitHub can leave an empty starter on an interrupted upload. Only this private draft is eligible.
         gh_api("--method", "DELETE", f"repos/{REPO}/releases/assets/{int(starter[0]['id'])}")
-        release = github_release(tag)
+        release = recorded_github_release(tag, job, preview)
         if not release or release["id"] != job["github_release_id"]:
             raise ReleaseError("恢复上传时 GitHub 草稿已变化。")
     if not verify_asset(release, installer, job["asset"]):
@@ -489,7 +515,7 @@ def prepare_github(source, spec, job, installer, notes):
             raise ReleaseError("该标签已公开但缺少本次附件。")
         announce("正在上传 GitHub 安装包。")
         run([gh, "release", "upload", tag, installer, "--repo", REPO], capture=False, timeout=900)
-        release = github_release(tag)
+        release = recorded_github_release(tag, job, preview)
         if not release or not verify_asset(release, installer, job["asset"]):
             raise ReleaseError("GitHub 未返回已验证的安装包附件。")
     return release
@@ -499,7 +525,7 @@ def promote_github(spec, job, installer, notes, release=None):
     path, tag = spec["path"], spec["tag"]
     preview = spec.get("prerelease", False)
     if release is None:
-        release = github_release(tag)
+        release = recorded_github_release(tag, job, preview)
     if not release or release["id"] != job["github_release_id"] or release["prerelease"] is not preview or \
             (preview and release.get("name") != spec["title"]) or \
             (release.get("body") or "").replace("\r\n", "\n").strip() != notes.read_text(encoding="utf-8") or \
