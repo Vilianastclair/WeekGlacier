@@ -1,4 +1,4 @@
-"""Apply the filing footer to the existing WeekGlass public pages, without replacing their content."""
+"""Keep both filing links on the WeekGlass homepage only."""
 import os
 import re
 from pathlib import Path
@@ -33,8 +33,25 @@ def footer(data):
     return s.encode("utf-8")
 
 
+def pages(site):
+    for p in PAGES:
+        yield site/(p+".html"), ("/" if p=="index" else "/"+p)
+    if (site/"macos-download.html").is_file():
+        yield site/"macos-download.html", "/download/macos"
+
+
+def without_records(data):
+    def remove(match):
+        full=match.group()
+        trimmed=full.replace(RECORDS,"").replace(LINK,"")
+        if trimmed!=full and re.fullmatch(r'<footer\b[^>]*>\s*</footer>',trimmed):
+            return ""
+        return trimmed
+    return re.sub(r'<footer\b[^>]*>.*?</footer>',remove,data.decode("utf-8"),flags=re.S).encode("utf-8")
+
+
 def file_map(site, icon, vhost=None):
-    changed={site/(p+".html"):footer((site/(p+".html")).read_bytes()) for p in PAGES}
+    changed={p:(footer if url=="/" else without_records)(p.read_bytes()) for p,url in pages(site)}
     css=site/"assets"/"weekglass.css"
     data=css.read_bytes()
     for rule in (STYLE, RECORD_STYLE):
@@ -89,10 +106,12 @@ def deploy(site,icon,vhost):
                 except (ValueError,OSError):
                     if attempt==9:raise
                     time.sleep(.35)
-            for p in PAGES:
-                with urllib.request.urlopen("https://cloud.viliana.cn/"+("" if p=="index" else p),timeout=6) as r:
-                    if RECORDS not in r.read().decode("utf-8"):raise ValueError("filing links missing at "+p)
-            print("Published filing footer: /, /pricing, /privacy, /support, /terms")
+            for _,url in pages(site):
+                with urllib.request.urlopen("https://cloud.viliana.cn"+url,timeout=6) as r:
+                    page=r.read().decode("utf-8")
+                    if url=="/" and page.count(RECORDS)!=1 or url!="/" and (NUMBER in page or "赣ICP备2026021155号" in page):
+                        raise ValueError("unexpected filing links at "+url)
+            print("Published filing links on the WeekGlass homepage only.")
         except Exception:
             for p in reversed(changed):
                 old,stat=previous[p]
