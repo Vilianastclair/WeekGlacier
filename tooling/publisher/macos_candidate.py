@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import tempfile
+import macos_delta
 
 
 VALIDATION_REPO = "Vilianastclair/WeekGlass-macOS-validation"
@@ -81,12 +82,20 @@ def prepare(gh, run, run_id, commit, version, build, directory):
         report = image.with_suffix(".json")
         if image.exists() and report.exists():
             reports[arch] = receipt_for(directory, commit, version, build, arch)
+            macos_delta.verify(directory,reports[arch])
             continue
         with tempfile.TemporaryDirectory(prefix=f"macos-{arch}-", dir=directory) as temporary:
             staging = Path(temporary)
             run([gh, "run", "download", str(run_id), "--repo", VALIDATION_REPO,
                  "--name", f"WeekGlass macOS {arch} distribution candidate", "--dir", staging], timeout=300)
             reports[arch] = receipt_for(staging, commit, version, build, arch)
+            delta = macos_delta.verify(staging, reports[arch])
+            if delta:
+                if delta.get("delta"):
+                    patch = delta["delta"]["name"]
+                    (staging / patch).replace(directory / patch)
+                desc = macos_delta.receipt_name(arch,version)
+                (staging / desc).replace(directory / desc)
             (staging / image.name).replace(image)
             (staging / report.name).replace(report)
     return reports

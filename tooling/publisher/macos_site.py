@@ -42,6 +42,10 @@ def target(version, arch):
     return "https://cnb.cool/viliana-weekglass/downloads/-/releases/download/v{0}/WeekGlass-macOS-{1}-{0}.dmg".format(version, arch)
 
 
+def delta_target(version,arch,previous,build):
+    return target(version,arch).rsplit("/",1)[0] + "/WeekGlass-macOS-{0}-{1}-to-{2}.delta".format(arch,previous,build)
+
+
 def files(version, build, feeds, vhost, homepage):
     if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", version) or type(build) is not int or build < 1 or set(feeds) != set(ARCHES):
         raise ValueError("macOS 版本或架构不正确")
@@ -65,11 +69,22 @@ def files(version, build, feeds, vhost, homepage):
         data = base64.b64decode(feeds[arch], validate=True)
         root = ET.fromstring(data)
         row = root.find("./channel/item")
-        if (row is None or row.findtext(NS + "version") != str(build)
+        if (row is None or row.find("enclosure") is None or row.findtext(NS + "version") != str(build)
                 or row.findtext(NS + "shortVersionString") != version
                 or row.find("enclosure").get("url") != target(version, arch)
                 or not row.find("enclosure").get(NS + "edSignature") or b"<!-- sparkle-signatures:" not in data):
             raise ValueError("macOS 更新源与候选包不一致")
+        groups = row.findall(NS+"deltas")
+        if groups:
+            if len(groups)!=1 or len(groups[0])!=1 or groups[0][0].tag!="enclosure":
+                raise ValueError("此频道只接受紧邻公开版本的一个差量")
+            enc=groups[0][0]; source=enc.get(NS+"deltaFrom","")
+            if (not re.fullmatch(r"[1-9][0-9]*",source) or int(source)>=build
+                or enc.get("url")!=delta_target(version,arch,source,build)
+                or not re.fullmatch(r"[A-Za-z0-9+/]{86}==",enc.get(NS+"edSignature",""))
+                or not re.fullmatch(r"[1-9][0-9]*",enc.get("length",""))
+                or int(enc.get("length"))>=int(row.find("enclosure").get("length"))):
+                raise ValueError("macOS 差量来源、网址、签名或大小不正确")
         result[path] = data
         snippet += ('location = /download/macos-' + arch + ' {\n    if ($request_method !~ "^(GET|HEAD)$") { return 405; }\n    add_header Cache-Control "no-cache, no-store" always;\n    return 302 "' + target(version,arch) + '";\n}\n')
         snippet += ('location = /updates/macos/' + arch + '/appcast.xml {\n    default_type application/rss+xml;\n    add_header Cache-Control "no-cache" always;\n    alias ' + str(path) + ';\n}\n')

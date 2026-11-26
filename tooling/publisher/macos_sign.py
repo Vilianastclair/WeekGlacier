@@ -73,7 +73,7 @@ def feed_url(arch):
     return f"{ORIGIN}/updates/macos/{arch}/appcast.xml"
 
 
-def appcast(key, *, archive, url, version, build, pinned_key):
+def appcast(key, *, archive, url, version, build, pinned_key, delta=None):
     if public(key) != pinned_key:
         raise ValueError("本机签名公钥与原生应用内置公钥不匹配")
     data = archive.read_bytes()
@@ -87,6 +87,15 @@ def appcast(key, *, archive, url, version, build, pinned_key):
     ET.SubElement(item, f"{{{NS}}}shortVersionString").text = version
     ET.SubElement(item, "enclosure", {"url": url, "type": "application/octet-stream",
                   "length": str(len(data)), f"{{{NS}}}edSignature": b64(key.sign(data))})
+    if delta is not None:
+        previous, patch, patch_url = delta
+        if not (type(previous) is int and 0 < previous < build and 0 < patch.stat().st_size < len(data)):
+            raise ValueError("差量来源构建号或传输大小不符合要求")
+        payload = patch.read_bytes()
+        group = ET.SubElement(item, f"{{{NS}}}deltas")
+        ET.SubElement(group, "enclosure", {"url": patch_url, "type":"application/octet-stream",
+            "length":str(len(payload)), f"{{{NS}}}deltaFrom":str(previous),
+            f"{{{NS}}}edSignature":b64(key.sign(payload))})
     body = ET.tostring(root, encoding="utf-8", xml_declaration=True)
     signature = b64(key.sign(body))
     return body + f"<!-- sparkle-signatures:\nedSignature: {signature}\nlength: {len(body)}\n-->\n".encode("ascii")
@@ -101,14 +110,23 @@ if __name__ == "__main__":
     parser.add_argument("--build", type=int)
     parser.add_argument("--pinned-key")
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--delta",type=Path)
+    parser.add_argument("--from-build",type=int)
     a = parser.parse_args()
     if a.action == "sign-feed":
         if not all((a.archive,a.url,a.version,a.build,a.pinned_key,a.output)):
             parser.error("缺少完整的 macOS 更新源参数")
-        from macos_site import target
+        from macos_site import target, delta_target
         if not any(a.url == target(a.version, arch) and a.url.endswith("/"+a.archive.name) for arch in ARCHES):
             parser.error("只能为对应的 WeekGlass 正式附件签发更新源")
+        arch=next(k for k in ARCHES if a.url==target(a.version,k))
+        delta=None
+        if a.delta is not None or a.from_build is not None:
+            if not (a.delta and a.from_build and 0<a.from_build<a.build
+                    and a.delta.name==f"WeekGlass-macOS-{arch}-{a.from_build}-to-{a.build}.delta"):
+                parser.error("差量文件名须与源构建、目标构建和架构一致")
+            delta=(a.from_build,a.delta,delta_target(a.version,arch,a.from_build,a.build))
         a.output.write_bytes(appcast(signing_key(), archive=a.archive, url=a.url, version=a.version,
-                                     build=a.build, pinned_key=a.pinned_key))
+                                     build=a.build, pinned_key=a.pinned_key, delta=delta))
     else:
         print(public(initialize() if a.action == "initialize" else signing_key()))

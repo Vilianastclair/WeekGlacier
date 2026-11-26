@@ -5,6 +5,7 @@ import tempfile
 
 import cnb
 import macos_candidate as mc
+import macos_delta
 import macos_site as site
 
 
@@ -98,7 +99,7 @@ def github_assets(api, source, spec, files, notes, job):
             api.run([gh,"release","upload",tag,asset,"--repo",api.REPO],timeout=900)
     release = api.github_release(tag)
     if set(a["name"] for a in release["assets"]) != names or not all(api.verify_asset(release,p,e) for p,e in files):
-        raise ValueError("GitHub 未返回两个对应签名的 macOS 安装包")
+        raise ValueError("GitHub 发行附件与待发布的 macOS 安装包及差量不一致")
     return release
 
 
@@ -115,7 +116,9 @@ def publish(api, source, version, build, commit, path, reports, notes, upgrade_r
     api.run(["ssh","-o","BatchMode=yes","-o","StrictHostKeyChecking=yes","wuhan",
              """docker exec weekglass-api-1 python -c "from weekglass_server.protocol import SPEC; assert 'macos' in SPEC['components']['schemas']['DeviceInput']['properties']['platform']['enum']" """],timeout=30)
     tag = "v"+version
-    for rel in api.public_releases():
+    public = api.public_releases()
+    previous = macos_delta.previous(public,version)
+    for rel in public:
         if rel["draft"] or rel["prerelease"] or rel["tag_name"] == tag: continue
         v = rel["tag_name"].removeprefix("v")
         if any(a["name"] == mc.artifact_name(x,v) for x in mc.ARCHES for a in rel["assets"]):
@@ -132,25 +135,33 @@ def publish(api, source, version, build, commit, path, reports, notes, upgrade_r
             raise ValueError("新发行的公开标签已被占用")
         job["mode"]="publish"
         api.write_json(record,job)
-    files, feeds = [], {}
+    files, feeds, delta_records = [], {}, {}
     for arch in mc.ARCHES:
         asset = path/"package"/mc.artifact_name(arch,version)
         expected = reports[arch]["asset"]
         cnb_url = site.target(version,arch)
         feed = path/(arch+"-appcast.xml")
+        row=macos_delta.verify(asset.parent,reports[arch])
+        patch=macos_delta.applicable(row,previous,arch)
+        flags=[]
+        if patch:
+            binary=asset.parent/patch["name"]
+            flags=["--delta",binary,"--from-build",str(row["source"]["build"])]
+            files.append((binary,patch))
+        if row:delta_records[arch]=row
         api.run([api.cloud_python(),api.TOOLS/"macos_sign.py","sign-feed","--archive",asset,"--url",
-                 cnb_url,"--version",version,"--build",str(build),"--pinned-key",key,"--output",feed],timeout=120)
+                 cnb_url,"--version",version,"--build",str(build),"--pinned-key",key,"--output",feed,*flags],timeout=120)
         files.append((asset,expected))
         feeds[arch] = feed.read_bytes()
     for asset,expected in files:
         cnb.prepare(version,asset,expected,frozen_notes)
     release = github_assets(api,source,spec,files,frozen_notes,job)
-    # Both immutable disk images exist in both drafts before either is promoted.
+    # All disk images and applicable deltas exist in both drafts before promotion.
     if release["draft"]:
         api.run([gh,"release","edit",tag,"--repo",api.REPO,"--draft=false","--latest=false"],timeout=65)
     links = [api.verify_download(tag,a,e) for a,e in files]
     mirror = [cnb.promote(version,a,e)["url"] for a,e in files]
     routes = site.switch(version,build,feeds)
-    job.update(stage="published",github=links,cnb=mirror,website=routes,upgrade_run=upgrade_run)
+    job.update(stage="published",github=links,cnb=mirror,website=routes,upgrade_run=upgrade_run,delta=delta_records)
     api.write_json(record,job)
     api.announce("macOS 已正式上线："+routes["url"])

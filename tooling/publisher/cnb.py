@@ -101,6 +101,10 @@ def target(version, name):
         endpoint = "/download/WeekGlass-Android-arm64.apk"
     elif name in {f"WeekGlass-macOS-{a}-{version}.dmg" for a in ("arm64", "x64")}:
         endpoint = "/download/macos-" + name.split("-")[2]
+    elif (match := re.fullmatch(r"WeekGlass-macOS-(arm64|x64)-([1-9][0-9]*)-to-([1-9][0-9]*)\.delta",name)) and int(match[2])<int(match[3]):
+        # This versioned CDN asset has no mutable desktop download button.
+        url=f"{WEB}/{REPO}/-/releases/download/v{version}/{name}"
+        return "v"+version,url,url
     else:
         raise CnbError("安装包名称与 CNB 发行版本或平台不符。")
     return "v" + version, f"{WEB}/{REPO}/-/releases/download/v{version}/{name}", CLOUD + endpoint
