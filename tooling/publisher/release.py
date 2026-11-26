@@ -255,9 +255,9 @@ def inspect(source, platform, *, plan_only=False, local_only=False):
 
 
 @contextlib.contextmanager
-def release_lock():
+def release_lock(name="running.lock"):
     JOBS.mkdir(parents=True, exist_ok=True)
-    with (JOBS / "running.lock").open("a+b") as lock:
+    with (JOBS / name).open("a+b") as lock:
         lock.seek(0)
         try:
             msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
@@ -268,6 +268,16 @@ def release_lock():
         finally:
             lock.seek(0)
             msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+
+
+@contextlib.contextmanager
+def operation_lock(platform, action):
+    with contextlib.ExitStack() as locks:
+        if platform == "android-arm64":
+            locks.enter_context(release_lock("android-package.lock"))
+        if platform != "android-arm64" or action != "prepare":
+            locks.enter_context(release_lock())
+        yield
 
 
 def save(job_path, job, **changes):
@@ -505,7 +515,7 @@ def publish(source, spec, job, mode, input_notes):
         raise ReleaseError("发行说明为空。")
     if job and job.get("mode") and job["mode"] != mode:
         raise ReleaseError("同一版本已有发布记录。请使用当时的发布方式重试。")
-    full_windows = mode == "publish" and spec["platform"] == "windows-x64"
+    full_downloads = mode == "publish"
     if mode == "publish":
         # Verify route management before ever staging a GitHub draft or Git tag.
         announce("正在核对应用内更新和续签权限。")
@@ -514,10 +524,10 @@ def publish(source, spec, job, mode, input_notes):
     push_tag(source, spec, dry_run=True)
     if not (job and job.get("mode")) and github_release(spec["tag"]):
         raise ReleaseError("该标签已有 GitHub 发行记录，请使用新版本。")
-    if full_windows:
+    if full_downloads:
         announce("正在核对 CNB 和官网下载入口。")
         destination("CNB", cnb.preflight, spec["version"], artifact_name(spec["platform"], spec["version"]),
-                    resume=bool(job and job.get("mode")))
+                    resume=bool(job and job.get("mode")), expected=(job or {}).get("asset"))
         redirect_baseline = destination("官网下载", website.preflight)
     reused = bool(job and job.get("asset"))
     job, installer, target = prepare(source, spec, job)
@@ -531,7 +541,7 @@ def publish(source, spec, job, mode, input_notes):
     if not job.get("mode"):
         notes.write_text(note_text, encoding="utf-8", newline="\n")
         save(path, job, mode=mode)
-    if full_windows:
+    if full_downloads:
         redirect_base = path / "website-baseline.json"
         if not redirect_base.exists():
             write_json(redirect_base, redirect_baseline)
@@ -549,7 +559,7 @@ def publish(source, spec, job, mode, input_notes):
             result = json.loads(cloud("build", spec["platform"], *options, "--target", target))
             write_json(path / "update-candidate.json", result)
             save(path, job, cloud_prepared=True)
-    if full_windows:
+    if full_downloads:
         announce("正在准备 CNB 和 GitHub 的安装包草稿。")
         destination("CNB", cnb.prepare, spec["version"], installer, job["asset"], notes)
         prepare_github(source, spec, job, installer, notes)
@@ -572,8 +582,7 @@ def publish(source, spec, job, mode, input_notes):
         write_json(path / "update-publication.json", result)
         save(path, job, update_report="update-publication.json")
     save(path, job, stage="complete")
-    final_message = ("应用内更新、CNB 下载和 GitHub 源码与安装包已发布。" if full_windows else
-                     "GitHub 安装包与应用内更新已发布。" if mode == "publish" else
+    final_message = ("应用内更新、CNB 下载和 GitHub 源码与安装包已发布。" if full_downloads else
                      "GitHub 安装包已发布。应用内更新频道保持原状。")
     announce(f"{final_message}\n发布记录：{path / 'release.json'}")
 
@@ -584,10 +593,10 @@ def check_destinations(platform, source, spec, job):
                                                "-Platform", platform, "-Source", source], timeout=90)),
                         ("GitHub 下载", github_preflight),
                         ("应用内更新", lambda: cloud("preflight", platform))]
-    if platform == "windows-x64":
+    if platform in PLATFORMS:
         version = spec["version"]
         checks += [("CNB 下载", lambda: cnb.preflight(version, artifact_name(platform, version),
-                                                     resume=bool(job and job.get("mode")))),
+                                                     resume=bool(job and job.get("mode")), expected=(job or {}).get("asset"))),
                    ("官网下载", website.preflight)]
     for name, check in checks:
         try:
@@ -658,7 +667,7 @@ def main(argv=None):
             announce("版本、源码和标签检查通过。")
             return int(bool(check_destinations(args.platform, source, spec, job)))
         else:
-            with release_lock():
+            with operation_lock(args.platform, args.action):
                 spec, job = inspect(source, args.platform, local_only=args.action == "prepare")
                 if args.action == "prepare":
                     prepare(source, spec, job)

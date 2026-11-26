@@ -19,6 +19,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 UPDATE_TOOLS = Path(__file__).resolve().parents[2] / 'server' / 'update_tools'
 sys.path.insert(0, str(UPDATE_TOOLS))
+import android_release as android
 import build_publication as signed
 import publish_ssh as ssh
 import verify_http as http
@@ -155,7 +156,7 @@ def require_successor(version, build, baseline):
 def preflight(platform):
     platform = platform_name(platform)
     if platform == ANDROID:
-        raise ValueError('Android 正式发布已暂停：云端续签服务仅管理旧版 53 和正式版 54 的固定发行身份。需先启用正式频道的新版本续签，再执行发布。')
+        return android.preflight(sys.modules[__name__])
     current = require_baseline(platform, probe(platform))
     remote = ssh.windows_release_preflight()
     if remote['head'] != current['head']:
@@ -316,7 +317,8 @@ def build_candidate(platform, version, build, target: Path, store: Path, baselin
 
     key = release_key(public)
     base = matching_windows_base(platform, expected)
-    result = signed.build_publication(target, [base] if base else [], store, key, version, build,
+    bases = android.bases(sys.modules[__name__], store.parent, baseline) if platform == ANDROID else ([base] if base else [])
+    result = signed.build_publication(target, bases, store, key, version, build,
                                       platform=platform)
     candidate, manifest, _ = candidate_at(store, public, platform)
     if final_files(manifest) != wg.release_inventory(target, platform):
@@ -396,6 +398,8 @@ def verify_live_windows(work_parent, current, manifest):
 def publish_candidate(platform, version, build, store: Path, baseline: dict):
     platform = platform_name(platform)
     preflight(platform)
+    if platform == ANDROID:
+        return android.publish(sys.modules[__name__], version, build, store, baseline)
     result = activate_windows_candidate(version, build, store, baseline)
     result['renewal'] = save_approval(public_key(), result['live'])
     return result

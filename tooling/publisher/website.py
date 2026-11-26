@@ -1,6 +1,6 @@
-"""Switch the official Windows download to a verified, immutable CNB attachment.
+"""Switch an official platform download to a verified, immutable CNB attachment.
 
-This module also runs over SSH with the server's Python 3.6. Only the Windows
+This module also runs over SSH with the server's Python 3.6. Only the selected platform
 redirect is edited; the rest of the active vhost is preserved byte for byte.
 """
 import base64
@@ -77,10 +77,10 @@ def _target_span(data, uri, family):
     return target, (offset + match.start("url"), offset + match.end("url"))
 
 
-def _config(data):
+def _config(data, key="windows_target"):
     windows, span = _target_span(data, WINDOWS, WINDOWS_TARGET)
-    android, _ = _target_span(data, ANDROID, ANDROID_TARGET)
-    return {"vhost": VHOST_FILE, "windows_target": windows, "android_target": android}, span
+    android, android_span = _target_span(data, ANDROID, ANDROID_TARGET)
+    return {"vhost": VHOST_FILE, "windows_target": windows, "android_target": android}, (span if key == "windows_target" else android_span)
 
 
 def _public_redirect(uri, method="HEAD", headers=None):
@@ -93,18 +93,16 @@ def _public_redirect(uri, method="HEAD", headers=None):
 
 
 def _public_routes(current, previous=None):
-    for _ in range(10):
-        actual = _public_redirect(WINDOWS)
-        if actual == current["windows_target"]:
-            break
-        if actual != previous:
-            raise WebsiteError("官网 Windows 下载目标与在用配置不一致")
-        # systemctl reload returns after signalling the existing master.
-        time.sleep(0.3)
-    else:
-        raise WebsiteError("官网 Windows 下载仍返回切换前的目标")
-    if _public_redirect(ANDROID) != current["android_target"]:
-        raise WebsiteError("官网 Android 下载目标发生变化")
+    for uri, key in ((WINDOWS, "windows_target"), (ANDROID, "android_target")):
+        for _ in range(10):
+            actual = _public_redirect(uri)
+            if actual == current[key]:
+                break
+            if actual != previous:
+                raise WebsiteError("官网下载目标与在用配置不一致：" + uri)
+            time.sleep(0.3)
+        else:
+            raise WebsiteError("官网下载仍返回切换前的目标：" + uri)
 
 
 def _healthy():
@@ -132,7 +130,7 @@ def _public_range(target, expected):
     total, start, sample = _expected_range(expected)
     end = start + len(sample) - 1
     headers = {"Range": "bytes={}-{}".format(start, end)}
-    url = _public_redirect(WINDOWS, "GET", headers)
+    url = _public_redirect(ANDROID if ANDROID_TARGET.fullmatch(target) else WINDOWS, "GET", headers)
     if url != target:
         raise WebsiteError("官网续传请求未跳转至本次 CNB 正式附件")
     for _ in range(6):
@@ -222,9 +220,11 @@ def _check():
 
 
 def _inputs(version, cnb_url, expected, baseline):
-    match = WINDOWS_TARGET.fullmatch(cnb_url) if isinstance(cnb_url, str) else None
+    android_release = isinstance(cnb_url, str) and ANDROID_TARGET.fullmatch(cnb_url)
+    family = ANDROID_TARGET if android_release else WINDOWS_TARGET
+    match = family.fullmatch(cnb_url) if isinstance(cnb_url, str) else None
     if not match or match["v"] != version:
-        raise WebsiteError("官网 Windows 下载只接受本次版本的 CNB 正式附件")
+        raise WebsiteError("官网下载只接受本次版本的 CNB 正式附件")
     try:
         old = WINDOWS_TARGET.fullmatch(baseline["windows_target"])
         android = ANDROID_TARGET.fullmatch(baseline["android_target"])
@@ -232,31 +232,33 @@ def _inputs(version, cnb_url, expected, baseline):
             raise ValueError
     except (KeyError, TypeError, ValueError):
         raise WebsiteError("官网切换缺少预检确认的两平台下载目标") from None
-    if tuple(map(int, version.split("."))) < tuple(map(int, old["v"].split("."))):
-        raise WebsiteError("官网 Windows 下载版本低于预检版本")
+    if tuple(map(int, version.split("."))) < tuple(map(int, (android if android_release else old)["v"].split("."))):
+        raise WebsiteError("官网下载版本低于预检版本")
     _expected_range(expected)
 
 
 def _switch_locked(cnb_url, expected, baseline):
     original, metadata = _read_config(VHOST)
-    current, (start, end) = _config(original)
-    if (current["windows_target"] not in (baseline["windows_target"], cnb_url)
-            or current["android_target"] != baseline["android_target"]):
+    android = ANDROID_TARGET.fullmatch(cnb_url)
+    key, other = ("android_target", "windows_target") if android else ("windows_target", "android_target")
+    current, (start, end) = _config(original, key)
+    if (current[key] not in (baseline[key], cnb_url)
+            or current[other] != baseline[other]):
         raise WebsiteError("官网下载目标已变化，请核对预检基线后继续原发行")
     _public_routes(current)
-    if current["windows_target"] == cnb_url:
+    if current[key] == cnb_url:
         evidence = _public_range(cnb_url, expected)
         _healthy()
         return {**current, **evidence, "changed": False}
     proposed = original[:start] + cnb_url.encode("ascii") + original[end:]
-    next_route = {**current, "windows_target": cnb_url}
+    next_route = {**current, key: cnb_url}
     _replace(VHOST, proposed, metadata)
     reload_attempted = False
     try:
         _nginx_test()
         reload_attempted = True
         _nginx_reload()
-        _public_routes(next_route, previous=current["windows_target"])
+        _public_routes(next_route, previous=current[key])
         evidence = _public_range(cnb_url, expected)
         _healthy()
     except Exception as failure:
@@ -271,7 +273,7 @@ def _switch_locked(cnb_url, expected, baseline):
             _healthy()
         except Exception as rollback:
             raise WebsiteError("官网切换失败且恢复未完成：{}；恢复故障：{}".format(failure, rollback)) from None
-        raise WebsiteError("官网切换失败，已恢复上一条 Windows 下载：{}".format(failure)) from None
+        raise WebsiteError("官网切换失败，已恢复原下载地址：{}".format(failure)) from None
     return {**next_route, **evidence, "changed": True}
 
 

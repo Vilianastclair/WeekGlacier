@@ -59,6 +59,21 @@ class WebsiteTests(unittest.TestCase):
         with self.assertRaisesRegex(website.WebsiteError, "唯一的 302 下载目标"):
             website._config(VHOST.replace(b'return 302 "', b'return 302 "other";\n        return 302 "', 1))
 
+    def test_android_switch_uses_only_the_apk_location_and_its_resumed_download(self):
+        target = android("0.22.11")
+        state,(start,end) = website._config(VHOST,"android_target")
+        self.assertEqual(state,BASE)
+        self.assertEqual(VHOST[start:end],ANDROID.encode())
+        with patch.object(website, "_ssh") as ssh:
+            website.switch("0.22.11", target, EXPECTED, BASE)
+            ssh.assert_called_once_with("switch",["0.22.11",target,EXPECTED,BASE])
+        with patch.object(website, "_http", side_effect=[
+                Response(302,{"Cache-Control":"no-cache, no-store","Location":target}),
+                Response(206,{"Content-Range":"bytes 4096-4099/64128"},bytes.fromhex("00012345"))
+        ]) as http:
+            self.assertEqual(website._public_range(target,EXPECTED)["range_status"],206)
+            self.assertEqual(http.call_args_list[0].args[0],website.ORIGIN+website.ANDROID)
+
     def test_public_api_rejects_bad_inputs_before_ssh(self):
         with patch.object(website, "_ssh") as ssh:
             for target, expected, baseline in [

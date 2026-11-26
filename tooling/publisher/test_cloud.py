@@ -142,7 +142,7 @@ class CloudTests(unittest.TestCase):
                 patch.object(cloud, 'activate_windows_candidate') as activate:
             with self.assertRaisesRegex(ValueError, '独立续签任务'):
                 cloud.publish_candidate(cloud.WINDOWS, '0.22.7', 56, self.candidate, self.baseline)
-            with self.assertRaisesRegex(ValueError, 'Android 正式发布'):
+            with patch.object(cloud.android, 'preflight', side_effect=ValueError('Android 续签未就绪')), self.assertRaisesRegex(ValueError, 'Android 续签'):
                 cloud.publish_candidate(cloud.ANDROID, '0.22.7', 56, self.candidate, {})
         activate.assert_not_called()
 
