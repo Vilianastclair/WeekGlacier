@@ -10,6 +10,8 @@ import macos_site as site
 
 def updater_settings(reports, key):
     for arch, report in reports.items():
+        if not mc.native_identity(report):
+            raise ValueError(f"{arch} 缺少受系统验证的 WeekGlass 正式签名和固定账号服务。")
         cfg = report.get("updater") or {}
         if (cfg.get("public_ed_key") != key or cfg.get("feed_url") != f"{site.ORIGIN}/updates/macos/{arch}/appcast.xml"
                 or not all(cfg.get(k) is True for k in ("require_signed_feed","verify_before_extraction","installer_xpc"))):
@@ -76,6 +78,12 @@ def github_assets(api, source, spec, files, notes, job):
     job["github_id"] = release["id"]
     api.write_json(spec["path"]/"release.json",job)
     for asset, expected in files:
+        starter = [a for a in release["assets"] if a["name"] == asset.name and a["state"] == "starter" and a["size"] == 0]
+        if release["draft"] and len(starter) == 1 and len([a for a in release["assets"] if a["name"] == asset.name]) == 1:
+            api.gh_api("--method","DELETE",f"repos/{api.REPO}/releases/assets/{int(starter[0]['id'])}")
+            release = api.github_release(tag)
+            if not release or release["id"] != job["github_id"] or not release["draft"]:
+                raise ValueError("GitHub 草稿发生变化")
         if not api.verify_asset(release,asset,expected):
             if not release["draft"]: raise ValueError("GitHub 已公开发行缺少本次附件")
             api.run([gh,"release","upload",tag,asset,"--repo",api.REPO],timeout=900)

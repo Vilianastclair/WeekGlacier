@@ -20,6 +20,18 @@ def artifact_name(arch, version):
     return f"WeekGlass-macOS-{arch}-{version}.dmg"
 
 
+def native_identity(report):
+    proof = report.get("code_signing")
+    if not isinstance(proof, dict) or proof.get("verified") is not True:
+        return False
+    # Apple code requirements use the leaf certificate's SHA-1 identifier.
+    from hashlib import sha1
+    der = Path(__file__).with_name("macos_native_leaf.der").read_bytes()
+    return (proof.get("leaf_sha1","").upper() == sha1(der).hexdigest().upper()
+            and proof.get("vault_id") == "com.viliana.weekglass.account"
+            and re.fullmatch(r"[0-9a-fA-F]{40}",proof.get("vault_cdhash","")) is not None)
+
+
 def receipt_for(directory, commit, version, build, arch):
     name = artifact_name(arch, version)
     image = directory / name
@@ -27,7 +39,8 @@ def receipt_for(directory, commit, version, build, arch):
     if (not isinstance(report, dict) or report.get("commit") != commit
             or report.get("version") != version or type(report.get("build")) is not int
             or report["build"] != build or report.get("arch") != arch
-            or report.get("native_launch") is not True or report.get("adhoc_verified") is not True
+            or report.get("native_launch") is not True
+            or (report.get("adhoc_verified") is not True and not native_identity(report))
             or report.get("course_adapter") is not True or not report.get("gatekeeper")):
         raise CandidateError(f"{arch} 候选缺少对应版本的原生运行、签名和课表解析验收。")
     expected = report.get("asset")
