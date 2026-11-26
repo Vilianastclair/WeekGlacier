@@ -55,6 +55,11 @@ def destination(name, operation, *args, **kwargs):
 def run(command, *, cwd=ROOT, capture=True, timeout=None, log=None):
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GH_PROMPT_DISABLED": "1",
            "GCM_INTERACTIVE": "Never", "PYTHONUTF8": "1"}
+    if Path(command[0]).name.lower() in ("gh", "gh.exe") and list(command[1:3]) == ["release", "upload"]:
+        # The authenticated release endpoint timed out large HTTP/2 uploads;
+        # the same attachment completed over HTTP/1.1 on this release host.
+        settings = [opt for opt in env.get("GODEBUG", "").split(",") if opt and not opt.startswith("http2client=")]
+        env["GODEBUG"] = ",".join([*settings, "http2client=0"])
     if Path(command[0]).name.lower() == "powershell.exe":
         # A pwsh parent may have injected Core modules that Windows PowerShell cannot load.
         env = {key: value for key, value in env.items() if key.upper() != "PSMODULEPATH"}

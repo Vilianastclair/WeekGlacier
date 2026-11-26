@@ -41,14 +41,15 @@ def upgrade_evidence(api, source, run_id, commit, build, path):
     with tempfile.TemporaryDirectory(dir=path,prefix="upgrade-evidence-") as scratch:
         api.run([gh,"run","download",str(run_id),"--repo",mc.VALIDATION_REPO,"--name",
                  "WeekGlass macOS upgrade evidence","--dir",scratch],timeout=180)
-        found = list(Path(scratch).rglob("upgrade-result.json"))
+        found = list(Path(scratch).rglob("update-result.json"))
         if len(found) != 1 or not any(Path(scratch).rglob("successor.png")):
             raise ValueError("真实升级运行缺少新版回执或原生窗口截图")
         r = api.file_json(found[0])
         if ("error" in r or r.get("previousBuild") != build or type(r.get("build")) is not int or r["build"] <= build
                 or not all(type(r.get(k)) is int and r[k] > 0 for k in ("pid","previousPid"))
                 or r["pid"] == r["previousPid"] or not all(r.get(k) is True for k in ("schedule","appearance","plannerFrame"))
-                or not (r.get("fileKeychain") is True or r.get("loginRetained") is True)):
+                or r.get("authentication") != "existingKeychain" or not all(r.get(k) is True
+                    for k in ("fileKeychain", "sameAccountAndDevice", "authenticatedAccountRequest"))):
             raise ValueError("新版尚未证明日程、偏好、登录和自动重启后的周历一并可用")
         record = {"run":run_id,"commit":commit,"test_commit":run["headSha"],"from_build":build,"to_build":r["build"],"receipt":r}
         api.write_json(prior,record)
