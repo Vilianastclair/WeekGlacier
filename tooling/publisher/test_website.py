@@ -1,4 +1,6 @@
 import io
+import json
+from pathlib import PureWindowsPath
 import unittest
 from unittest.mock import patch
 
@@ -16,7 +18,7 @@ def android(version):
 OLD = windows("0.22.2")
 NEW = windows("0.22.7")
 ANDROID = android("0.22.5")
-BASE = {"vhost": str(website.VHOST), "windows_target": OLD, "android_target": ANDROID}
+BASE = {"vhost": "/etc/nginx/conf.d/weekglass-https.conf", "windows_target": OLD, "android_target": ANDROID}
 EXPECTED = {"bytes": 64128, "range_start": 4096, "range_bytes": "00012345"}
 VHOST = ("""server {{
     # A historical reference to {} must remain unchanged.
@@ -72,6 +74,12 @@ class WebsiteTests(unittest.TestCase):
                         website.switch("0.22.7", target, expected, baseline)
             ssh.assert_not_called()
             website.switch("0.22.7", NEW, EXPECTED, BASE)
+            ssh.assert_called_once_with("switch", ["0.22.7", NEW, EXPECTED, BASE])
+
+    def test_posix_baseline_from_server_survives_windows_client(self):
+        baseline = json.loads(json.dumps(BASE))
+        with patch.object(website, "VHOST", PureWindowsPath(BASE["vhost"])), patch.object(website, "_ssh") as ssh:
+            website.switch("0.22.7", NEW, EXPECTED, baseline)
             ssh.assert_called_once_with("switch", ["0.22.7", NEW, EXPECTED, BASE])
 
     def test_public_range_follows_owned_cdn_with_nonzero_range(self):

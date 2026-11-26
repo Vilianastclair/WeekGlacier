@@ -24,7 +24,8 @@ ORIGIN = "https://cloud.viliana.cn"
 COMPAT = "https://cloud.viliana.cn:8443"
 WINDOWS = "/download/windows"
 ANDROID = "/download/WeekGlass-Android-arm64.apk"
-VHOST = Path("/etc/nginx/conf.d/weekglass-https.conf")
+VHOST_FILE = "/etc/nginx/conf.d/weekglass-https.conf"
+VHOST = Path(VHOST_FILE)
 LOCK = Path("/etc/nginx/.weekglass-windows-download.lock")
 CNB = "https://cnb.cool/viliana-weekglass/downloads/-/releases/download/"
 VERSION = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
@@ -79,7 +80,7 @@ def _target_span(data, uri, family):
 def _config(data):
     windows, span = _target_span(data, WINDOWS, WINDOWS_TARGET)
     android, _ = _target_span(data, ANDROID, ANDROID_TARGET)
-    return {"vhost": str(VHOST), "windows_target": windows, "android_target": android}, span
+    return {"vhost": VHOST_FILE, "windows_target": windows, "android_target": android}, span
 
 
 def _public_redirect(uri, method="HEAD", headers=None):
@@ -227,7 +228,7 @@ def _inputs(version, cnb_url, expected, baseline):
     try:
         old = WINDOWS_TARGET.fullmatch(baseline["windows_target"])
         android = ANDROID_TARGET.fullmatch(baseline["android_target"])
-        if baseline["vhost"] != str(VHOST) or not old or not android:
+        if baseline["vhost"] != VHOST_FILE or not old or not android:
             raise ValueError
     except (KeyError, TypeError, ValueError):
         raise WebsiteError("官网切换缺少预检确认的两平台下载目标") from None
