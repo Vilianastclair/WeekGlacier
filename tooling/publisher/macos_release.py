@@ -42,16 +42,15 @@ def upgrade_evidence(api, source, run_id, package_run, commit, build, path):
             return previous
         raise ValueError("本次发布已有不同的升级验收来源")
     gh = api.gh_executable()
-    run = json.loads(api.run([gh,"run","view",str(run_id),"--repo",mc.VALIDATION_REPO,"--json",
-                               "conclusion,headSha,event,workflowName,jobs"],timeout=50))
+    run = json.loads(api.gh_api(f"repos/{mc.VALIDATION_REPO}/actions/runs/{run_id}"))
     if (run.get("conclusion") != "success" or run.get("event") != "push"
-            or run.get("workflowName") != "WeekGlass macOS app update"
-            or not run["jobs"] or any(j["conclusion"] != "success" for j in run["jobs"])):
+            or run.get("path") != ".github/workflows/macos-release-journey.yml"
+            or run.get("head_branch") != f"validation/macos-release-ui-{build}"):
         raise ValueError("指定运行未完成正式客户端的真实升级验收")
-    if run["headSha"] != commit:
+    if run["head_sha"] != commit:
         # Fixture-only changes may have a distinct commit. A change to app code,
         # dependencies or native packaging needs evidence for that actual candidate.
-        api.git(source, "diff", "--exit-code", "--quiet", commit,run["headSha"],"--",
+        api.git(source, "diff", "--exit-code", "--quiet", commit,run["head_sha"],"--",
                 "apps/client/lib","apps/client/macos","apps/client/pubspec.yaml","apps/client/pubspec.lock",
                 "packages","tooling/scripts/package-macos.sh")
     with tempfile.TemporaryDirectory(dir=path,prefix="upgrade-evidence-") as scratch:
@@ -63,7 +62,7 @@ def upgrade_evidence(api, source, run_id, package_run, commit, build, path):
         r = api.file_json(found[0])
         if not accepted_upgrade(r, run_id, package_run, build):
             raise ValueError("新版尚未证明日程、偏好、登录和自动重启后的周历一并可用")
-        record = {"run":run_id,"commit":commit,"test_commit":run["headSha"],"from_build":build,"to_build":r["build"],"receipt":r}
+        record = {"run":run_id,"commit":commit,"test_commit":run["head_sha"],"from_build":build,"to_build":r["build"],"receipt":r}
         api.write_json(prior,record)
         return record
 
