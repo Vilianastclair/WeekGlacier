@@ -1,15 +1,12 @@
 """Sign the sealed Mach-O from one approved private WeekGlass CI run on Windows."""
 import argparse
-import gzip
 import hashlib
-import io
 import json
 from pathlib import Path
 import plistlib
 import re
 import struct
 import subprocess
-import tarfile
 import tempfile
 import time
 
@@ -21,6 +18,7 @@ WORKFLOW = ".github/workflows/macos-verification.yml"
 APP = "com.viliana.weekglass"
 LEAF = "942a2793eb98f519a4d23e5626c96d2eed0fa03c"
 DER = Path(__file__).with_name("macos_native_leaf.der")
+COMPONENTS = Path(__file__).with_name("macos_native_components.json")
 ROOT = Path(__file__).resolve().parents[3]
 JOBS = ROOT / "development/.release-jobs/macos-native-signing"
 FROZEN = ROOT / "release/macos-native-components/v1"
@@ -94,28 +92,21 @@ def architectures(path):
 def validate_request(d, key, version, approved_entitlements, component):
     require({p.name for p in d.iterdir()} == NAMES and all(p.is_file() for p in d.iterdir()),
             "原生请求的五项输入不完整")
-    xpc = key.startswith("xpc-")
-    ident = APP + ".account" if xpc else APP
+    require(key.startswith("app-"), "原生凭据组件已固定，只签主应用")
+    ident = APP
     info = plistlib.loads((d / "Info.plist").read_bytes())
     ent = plistlib.loads((d / "Entitlements.plist").read_bytes())
     resources = plistlib.loads((d / "CodeResources").read_bytes())
     require(info["CFBundleIdentifier"] == ident and
-            info["CFBundleExecutable"] == ("WeekGlassAccount" if xpc else "WeekGlass") and
-            info["CFBundlePackageType"] == ("XPC!" if xpc else "APPL"), "原生产品身份与请求不匹配")
+            info["CFBundleExecutable"] == "WeekGlass" and info["CFBundlePackageType"] == "APPL", "原生产品身份与请求不匹配")
     require((d / "Requirement.bin").read_bytes() == requirement(ident), "designated requirement 与本机证书或标识不匹配")
     require(key.split("-")[-1] in architectures(d / "MachO"), "请求缺少指定 CPU 架构")
     require(isinstance(resources.get("files2"), dict), "原生资源封印不完整")
-    if xpc:
-        require(info["XPCService"].get("JoinExistingSession") is True, "XPC 会话配置不符")
-        expected = {"com.apple.security.app-sandbox": True, "com.apple.security.network.client": True}
-        require(not resources["files2"] and not resources.get("files"), "XPC 含有固定归档未收录的资源")
-    else:
-        require(f"{info['CFBundleShortVersionString']}+{info['CFBundleVersion']}" == version, "主应用版本或构建号不匹配")
-        expected = approved_entitlements
-        nested = resources["files2"].get("XPCServices/WeekGlassAccount.xpc", {})
-        require(isinstance(nested, dict) and isinstance(nested.get("cdhash"), bytes)
-                and nested["cdhash"].hex() in component["cdhashes"], "外层封印未包含已固定的 XPC")
-    require(plistlib.dumps(ent, sort_keys=True) == plistlib.dumps(expected, sort_keys=True), "签名权限与项目配置不符")
+    require(f"{info['CFBundleShortVersionString']}+{info['CFBundleVersion']}" == version, "主应用版本或构建号不匹配")
+    nested = resources["files2"].get("XPCServices/WeekGlassAccount.xpc", {})
+    require(isinstance(nested, dict) and isinstance(nested.get("cdhash"), bytes)
+            and nested["cdhash"].hex() in component["cdhashes"], "外层封印未包含已固定的 XPC")
+    require(plistlib.dumps(ent, sort_keys=True) == plistlib.dumps(approved_entitlements, sort_keys=True), "签名权限与项目配置不符")
     return ident
 
 
@@ -138,19 +129,27 @@ def verify_signed(d, path):
     return cdhashes
 
 
-def bundle(d, signed, dest):
-    with dest.open("xb") as raw, gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=0) as gz, tarfile.open(mode="w", fileobj=gz) as t:
-        for src, name, mode in ((d/"Info.plist", "Info.plist", 0o644),
-                                (d/"CodeResources", "_CodeSignature/CodeResources", 0o644),
-                                (signed, "MacOS/WeekGlassAccount", 0o755)):
-            data = src.read_bytes()
-            hdr = tarfile.TarInfo("WeekGlassAccount.xpc/Contents/" + name)
-            hdr.size, hdr.mode = len(data), mode
-            t.addfile(hdr, io.BytesIO(data))
-
-
 def write_json(path, data):
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def restore_component(rec):
+    """Restore the exact previously signed helper; never re-sign it."""
+    slot = FROZEN / rec["key"]
+    files = list(rec["signed_files"])
+    if not slot.exists():
+        slot.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="recover-", dir=slot.parent) as tmp:
+            stage = Path(tmp)/"files"
+            stage.mkdir()
+            for name in files:
+                cmd([GH, "release", "download", rec["tag"], "--repo", REPO, "--pattern", name, "--dir", stage])
+                require(digest(stage/name) == rec["signed_files"][name], "固定组件传输摘要不符")
+            write_json(stage/"receipt.json", rec)
+            stage.rename(slot)
+    require(json.loads((slot/"receipt.json").read_text(encoding="utf-8")) == rec and
+            all(digest(slot/name) == rec["signed_files"][name] for name in files), "本机 XPC 资产与 Git 固定记录不同")
+    return [slot/name for name in files]
 
 
 def publish(tag, commit, files):
@@ -177,8 +176,8 @@ def publish(tag, commit, files):
         require(have[file.name]["digest"] == digest(file), "GitHub 返回的已签文件摘要不同")
 
 
-def deliver(source, run_id, keys, successor=None):
-    commit = git(source, ["rev-parse", "HEAD"])
+def deliver(source, run_id, keys, successor=None, commit=None):
+    commit = commit or git(source, ["rev-parse", "HEAD"])
     remote = api(f"actions/runs/{run_id}")
     require(eligible(remote, commit), "运行须来自指定私库、工作流、分支和本地选定的提交")
     require(cmd([RC, "--version"]) == "apple-codesign 0.29.0", "本机 rcodesign 版本不符")
@@ -194,21 +193,27 @@ def deliver(source, run_id, keys, successor=None):
     run_dir = JOBS / str(run_id)
     run_dir.mkdir(parents=True, exist_ok=True)
     tag = f"native-signed-{run_id}"
+    components = json.loads(COMPONENTS.read_text(encoding="utf-8"))
     for key in keys:
         is_xpc = key.startswith("xpc-")
         arch = key.rsplit("-", 1)[1]
-        frozen = FROZEN / ("xpc-" + arch)
-        component = json.loads((frozen/"receipt.json").read_text(encoding="utf-8")) if (frozen/"receipt.json").is_file() else None
+        component = components[arch]
+        if is_xpc:
+            require(run_id == component["run"] and commit == component["commit"],
+                    "此 XPC 已固定；后续构建直接下载 " + component["tag"] + "/" + key + ".tar.gz")
+            files = restore_component(component)
+            publish(tag, commit, files)
+            print(f"{key}: {tag}，已复用固定签名组件")
+            continue
         artifact = next((a for a in artifacts if not a["expired"] and a["name"] == f"WeekGlass native request {key}"), None)
         require(artifact, f"此运行尚未提供 WeekGlass native request {key}")
         provenance = {"repo": REPO, "run": run_id, "commit": commit, "artifact": artifact["id"], "key": key}
-        slot = frozen if is_xpc else run_dir / key
+        slot = run_dir / key
         receipt = slot / "receipt.json"
         if receipt.is_file():
             rec = json.loads(receipt.read_text(encoding="utf-8"))
             require(all(rec.get(k) == v for k,v in provenance.items()), "已有固定组件来自另一构建，请复用原签名归档")
         else:
-            require(is_xpc or component, f"主应用签名前需取得已签的 {arch} XPC 组件")
             slot.parent.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(dir=slot.parent, prefix="seal-") as tmp:
                 d = Path(tmp)
@@ -224,8 +229,6 @@ def deliver(source, run_id, keys, successor=None):
                 hashes = verify_signed(d, output)
                 saved = d / "saved"
                 saved.mkdir()
-                if is_xpc:
-                    bundle(d, output, saved/(key+".tar.gz"))
                 output.replace(saved / output.name)
                 rec = dict(provenance, identifier=ident, signer=LEAF, cdhashes=hashes, tag=tag,
                            signed_files={p.name: digest(p) for p in saved.iterdir()})
@@ -244,13 +247,12 @@ def wait_for_run(source, run_id, keys, successor, minutes):
     until = time.monotonic() + minutes * 60
     while pending:
         run = api(f"actions/runs/{run_id}")
-        require(eligible(run, commit) and git(source, ["rev-parse", "HEAD"]) == commit,
-                "已指定的构建结束、重跑或更换了来源，签名已停止")
+        require(eligible(run, commit), "已指定的构建结束、重跑或更换了来源，签名已停止")
         latest = api(f"actions/runs/{run_id}/artifacts?per_page=100")["artifacts"]
         found = {a["name"] for a in latest if not a["expired"]}
         ready = [key for key in pending if f"WeekGlass native request {key}" in found]
         if ready:
-            deliver(source, run_id, ready, successor)
+            deliver(source, run_id, ready, successor, commit)
             pending = [k for k in pending if k not in ready]
         if pending:
             require(run["status"] != "completed" and time.monotonic() < until,
@@ -260,15 +262,24 @@ def wait_for_run(source, run_id, keys, successor, minutes):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="为指定私有运行签发 WeekGlass 原生组件")
-    parser.add_argument("--source", type=Path, required=True, help="所批准提交的本地源码工作区")
-    parser.add_argument("--run", type=int, required=True)
-    parser.add_argument("--key", choices=sorted(KEYS), action="append", required=True)
+    parser.add_argument("--source", type=Path, help="所批准提交的本地源码工作区")
+    parser.add_argument("--run", type=int)
+    parser.add_argument("--key", choices=sorted(KEYS), action="append")
+    parser.add_argument("--restore-components", action="store_true", help="按固定记录恢复两个架构的完整已签 XPC")
     parser.add_argument("--successor", help="仅用于后继升级验收，例如 0.22.13+62")
     parser.add_argument("--wait", type=int, choices=range(1, 121), metavar="MINUTES",
                         help="只等候指定运行和组件，最多 120 分钟")
     args = parser.parse_args()
     try:
-        if args.wait:
+        if args.restore_components:
+            if any((args.source, args.run, args.key, args.successor, args.wait)):
+                parser.error("恢复组件时无需指定签名运行")
+            for rec in json.loads(COMPONENTS.read_text(encoding="utf-8")).values():
+                files = restore_component(rec)
+                print(f"{rec['key']}: {files[-1]}")
+        elif not all((args.source, args.run, args.key)):
+            parser.error("签名需要 --source、--run 和 --key")
+        elif args.wait:
             wait_for_run(args.source, args.run, args.key, args.successor, args.wait)
         else:
             deliver(args.source, args.run, args.key, args.successor)

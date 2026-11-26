@@ -11,10 +11,10 @@ $Source = 'C:/WG/source/macos'
 $Run = 45790371273
 $Signer = 'C:/WG/development/tooling/publisher/macos_native_sign.py'
 $Py = 'C:/WG/.venv-updates/Scripts/python.exe'
-& $Py $Signer --source $Source --run $Run --key xpc-arm64 --key xpc-x64 --key app-a-arm64 --key app-a-x64 --key app-b-arm64 --successor '0.22.13+62' --wait 60
+& $Py $Signer --source $Source --run $Run --key app-a-arm64 --key app-a-x64 --key app-b-arm64 --successor '0.22.13+62' --wait 60
 ```
 
-此例对应首轮构建：正式版本取自所选提交的 `apps/client/pubspec.yaml`，私有后继版本由 `--successor` 指定。后续构建直接从已固定的 tar 包恢复两个架构各自的 XPC，命令只列主应用的 `--key`。省略 `--wait` 可立即处理已备好的组件。等待只覆盖列出的运行、提交、产品和架构；完成、失败或超时后进程退出。中断后对同一输入重复命令可复用已签文件。
+此例使用首轮运行的编号与版本。正式版本取自所选提交的 `apps/client/pubspec.yaml`，私有后继版本由 `--successor` 指定。换版时填入新运行和后继版本，仅生产正式包时省去后继的 key 与版本。XPC 已经固定，正常构建只签主应用。省略 `--wait` 可立即处理已备好的组件。等待只覆盖列出的运行、提交、产品和架构；完成、失败或超时后进程退出。中断后对同一输入重复命令可复用已签文件。
 
 ## 交接文件
 
@@ -30,7 +30,13 @@ tar -xzf "$RUNNER_TEMP/$key.tar.gz" -C "$app/Contents/XPCServices"
 codesign --verify --strict --deep -R '=identifier "com.viliana.weekglass.account" and certificate leaf = H"942A2793EB98F519A4D23E5626C96D2EED0FA03C"' "$app/Contents/XPCServices/WeekGlassAccount.xpc"
 ```
 
-主应用的已签文件与收据保存在 `C:/WG/development/.release-jobs/macos-native-signing/<运行编号>`，用于当前运行的中断恢复。
+主应用的已签文件与收据保存在 `C:/WG/development/.release-jobs/macos-native-signing/<运行编号>`，用于当前运行的中断恢复。[固定资产记录](../tooling/publisher/macos_native_components.json)独立保存在 Git。维护机缺少 XPC 副本时，从私有附件取回原文件：
+
+```powershell
+& 'C:/WG/.venv-updates/Scripts/python.exe' 'C:/WG/development/tooling/publisher/macos_native_sign.py' --restore-components
+```
+
+首次签发代码保存在开发分支提交 `0bde720`。在[首轮原生运行](https://github.com/Vilianastclair/WeekGlass-macOS-validation/actions/runs/45790371273)中，两个架构均已从维护机收回固定 XPC 和 0.22.12+61 主程序，通过 Mac 上完整包的严格验签与身份检查；后继 0.22.13+62 的 arm64 主程序也已签发，并在同一运行中通过上述检查。
 
 ## 证书及工具恢复
 
