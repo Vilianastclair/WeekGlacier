@@ -423,7 +423,7 @@ def verify_asset(release, installer, expected):
     return True
 
 
-def verify_download(tag, installer, expected):
+def verify_download(tag, installer, expected, *, prerelease=False):
     for attempt in range(4):
         try:
             release = get_public_json(API + f"/releases/tags/{tag}")
@@ -432,8 +432,8 @@ def verify_download(tag, installer, expected):
             if exc.code != 404 or attempt == 3:
                 raise
             time.sleep(2 ** attempt)
-    if release["draft"] or release["prerelease"] or not verify_asset(release, installer, expected):
-        raise ReleaseError("GitHub 尚未提供正式安装包。")
+    if release["draft"] or release["prerelease"] is not prerelease or not verify_asset(release, installer, expected):
+        raise ReleaseError("GitHub 尚未提供指定发行类型的安装包。")
     asset = next(a for a in release["assets"] if a["name"] == installer.name)
     req = Request(asset["browser_download_url"], method="HEAD", headers={"User-Agent": "WeekGlass-Publisher"})
     with urlopen(req, timeout=30) as response:
@@ -456,6 +456,8 @@ def expected_redirect_bytes(installer, expected):
 
 def prepare_github(source, spec, job, installer, notes):
     path, tag = spec["path"], spec["tag"]
+    preview = spec.get("prerelease", False)
+    title = spec.get("title", f"WeekGlass {spec['version']}")
     if remote_tags(source, tag)[tag] != spec["commit"]:
         push_tag(source, spec)
     if remote_tags(source, tag)[tag] != spec["commit"]:
@@ -464,9 +466,11 @@ def prepare_github(source, spec, job, installer, notes):
     gh = gh_executable()
     if release is None:
         run([gh, "release", "create", tag, "--repo", REPO, "--verify-tag", "--draft",
-             "--title", f"WeekGlass {spec['version']}", "--notes-file", notes], timeout=60)
+             *(["--prerelease", "--latest=false"] if preview else []),
+             "--title", title, "--notes-file", notes], timeout=60)
         release = github_release(tag)
-    if not release or release["prerelease"] or (release.get("body") or "").replace("\r\n", "\n").strip() != notes.read_text(encoding="utf-8"):
+    if (not release or release["prerelease"] is not preview or (preview and release.get("name") != title)
+            or (release.get("body") or "").replace("\r\n", "\n").strip() != notes.read_text(encoding="utf-8")):
         raise ReleaseError("GitHub 已有发行记录与本次发行说明不一致。")
     if job.get("github_release_id") not in (None, release["id"]) or any(
             a["name"] != installer.name for a in release["assets"]):
@@ -493,15 +497,18 @@ def prepare_github(source, spec, job, installer, notes):
 
 def promote_github(spec, job, installer, notes, release=None):
     path, tag = spec["path"], spec["tag"]
+    preview = spec.get("prerelease", False)
     if release is None:
         release = github_release(tag)
-    if not release or release["id"] != job["github_release_id"] or release["prerelease"] or \
+    if not release or release["id"] != job["github_release_id"] or release["prerelease"] is not preview or \
+            (preview and release.get("name") != spec["title"]) or \
             (release.get("body") or "").replace("\r\n", "\n").strip() != notes.read_text(encoding="utf-8") or \
             len(release["assets"]) != 1 or not verify_asset(release, installer, job["asset"]):
         raise ReleaseError("GitHub 发行内容已变化，未转为正式发行。")
     if release["draft"]:
-        run([gh_executable(), "release", "edit", tag, "--repo", REPO, "--draft=false"], timeout=60)
-    link = verify_download(tag, installer, job["asset"])
+        run([gh_executable(), "release", "edit", tag, "--repo", REPO, "--draft=false",
+             *(["--prerelease", "--latest=false"] if preview else [])], timeout=60)
+    link = verify_download(tag, installer, job["asset"], prerelease=preview)
     save(path, job, stage="github_public", github_url=link)
     announce(f"公开下载已验证：{link}")
 
@@ -655,15 +662,20 @@ def main(argv=None):
             stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="WeekGlass 发布脚本")
     parser.add_argument("action", choices=("plan", "prepare", "publish", "publish-download"))
-    parser.add_argument("--platform", choices=(*PLATFORMS, "macos"), required=True)
+    parser.add_argument("--platform", choices=(*PLATFORMS, "macos", "ios"), required=True)
     parser.add_argument("--source", type=Path, help="Git 工作区路径，默认使用目标平台的开发工作区")
     parser.add_argument("--notes", type=Path)
-    parser.add_argument("--validation-run", type=int, help="macOS 双架构验收运行编号")
+    parser.add_argument("--validation-run", type=int, help="iOS 真机包构建或 macOS 双架构验收的运行编号")
     parser.add_argument("--upgrade-run", type=int, help="macOS 单次真实升级验收运行编号")
     args = parser.parse_args(argv)
-    platform_source = {"windows-x64": "windows", "android-arm64": "android", "macos": "macos"}[args.platform]
+    platform_source = {"windows-x64": "windows", "android-arm64": "android", "macos": "macos", "ios": "ios"}[args.platform]
     source = (args.source or ROOT.parent / "source" / platform_source).absolute()
     try:
+        if args.platform == "ios":
+            import ios_release
+            destination("iOS", ios_release.execute, sys.modules[__name__], source, args.action,
+                        args.validation_run, args.notes)
+            return 0
         if args.platform == "macos":
             prepare_macos(source, args.action, args.validation_run, args.notes, args.upgrade_run)
             return 0

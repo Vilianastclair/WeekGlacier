@@ -99,6 +99,8 @@ def target(version, name):
         endpoint = "/download/windows"
     elif name == f"WeekGlass-Android-{version}-arm64.apk":
         endpoint = "/download/WeekGlass-Android-arm64.apk"
+    elif name == f"WeekGlass-iOS-{version}-arm64-unsigned.ipa":
+        endpoint = "/download/ios-ipa"
     elif name in {f"WeekGlass-macOS-{a}-{version}.dmg" for a in ("arm64", "x64")}:
         endpoint = "/download/macos-" + name.split("-")[2]
     elif (match := re.fullmatch(r"WeekGlass-macOS-(arm64|x64)-([1-9][0-9]*)-to-([1-9][0-9]*)\.delta",name)) and int(match[2])<int(match[3]):
@@ -110,21 +112,26 @@ def target(version, name):
     return "v" + version, f"{WEB}/{REPO}/-/releases/download/v{version}/{name}", CLOUD + endpoint
 
 
-def release_for(tag):
+def ios_title(version):
+    return f"WeekGlass {version} iOS 预览版，需自行签名"
+
+
+def release_for(tag, *, prerelease=False):
     release = api("releases", "get-release-by-tag", "--tag", tag, missing_ok=True)
     if release is not None:
-        check_release(release, tag)
+        check_release(release, tag, prerelease=prerelease)
     return release
 
 
-def check_release(release, tag):
+def check_release(release, tag, *, prerelease=False):
     release_id = release.get("id") if isinstance(release, dict) else None
     if (not isinstance(release, dict) or release.get("tag_name") != tag
             or type(release_id) not in (int, str)
             or not re.fullmatch(r"[0-9A-Za-z_][0-9A-Za-z_-]*", str(release_id))
             or type(release.get("draft", False)) is not bool
-            or release.get("prerelease")):
-        raise CnbError(f"CNB 发行身份或正式发布状态异常：{tag}。")
+            or release.get("prerelease", False) is not prerelease
+            or (prerelease and release.get("name") != ios_title(tag[1:]))):
+        raise CnbError(f"CNB 发行身份、标题或发布类型异常：{tag}。")
     return str(release_id)
 
 
@@ -231,12 +238,14 @@ def range_probe(url, name, expected_size=None, installer=None, *, missing_ok=Fal
     return size
 
 
-def current_download(endpoint, extension):
+def current_download(endpoint, extension, *, first_release=False):
     try:
         with build_opener(NoRedirect()).open(Request(endpoint, method="HEAD"), timeout=25):
             raise CnbError("官网下载没有返回 CNB 302 跳转。")
     except HTTPError as error:
         location = error.headers.get("Location", "")
+        if first_release and error.code == 404:
+            return None
         if error.code != 302:
             raise CnbError(f"官网下载检查失败（HTTP {error.code}）。") from None
     except (OSError, HTTPException):
@@ -260,7 +269,8 @@ def preflight(version, installer_name, *, resume=False, expected=None):
         raise CnbError("CNB 镜像仓库不是可发布的公开仓库。")
     if repo.get("access") not in ("Owner", "Master", "Developer"):
         raise CnbError("当前 CNB 账号没有镜像仓库的发行写权限。")
-    release = release_for(tag)
+    preview = current == CLOUD + "/download/ios-ipa"
+    release = release_for(tag, prerelease=preview)
     if not resume and (release or tag_exists(tag)):
         raise CnbError(f"CNB 标签 {tag} 已被占用，请核对当前发行记录。")
     asset = attachment(release, installer_name, url) if release else None
@@ -284,7 +294,8 @@ def preflight(version, installer_name, *, resume=False, expected=None):
     return {
         "repo": REPO, "access": repo["access"], "url": url,
         "state": "draft" if release and release.get("draft") else "public" if release else "available",
-        "bytes": existing, "current": current_download(current, Path(installer_name).suffix),
+        "bytes": existing, "current": current_download(current, ".ipa", first_release=True)
+        if preview else current_download(current, Path(installer_name).suffix),
     }
 
 
@@ -384,27 +395,32 @@ def upload_asset(release_id, installer, size):
 
 
 def prepare(version, installer: Path, expected: dict, notes: Path):
-    tag, url, _ = target(version, installer.name)
+    tag, url, endpoint = target(version, installer.name)
+    preview = endpoint == CLOUD + "/download/ios-ipa"
     size = expected_artifact(installer, expected)
     authenticate()
-    release = release_for(tag)
+    release = release_for(tag, prerelease=preview)
     if release is None:
         release = api(
             "releases", "post-release", "--body-file", notes.resolve(),
             data={"target_commitish": "main", "tag_name": tag, "draft": True,
-                  "name": f"WeekGlass {version}", "prerelease": False, "make_latest": "false"},
+                  "name": ios_title(version) if preview else f"WeekGlass {version}",
+                  "prerelease": preview, "make_latest": "false"},
         )
-        check_release(release, tag)
+        check_release(release, tag, prerelease=preview)
         if not release.get("draft"):
             raise CnbError("CNB 新建发行没有保持草稿状态。")
-    release_id = check_release(release, tag)
+    release_id = check_release(release, tag, prerelease=preview)
+    if preview and ((release.get("body") or "").strip().replace("\r\n", "\n") != notes.read_text(encoding="utf-8")
+                    or any(a.get("name") != installer.name for a in release.get("assets") or [])):
+        raise CnbError("CNB iOS 发行说明或附件与当前候选不符。")
     asset = attachment(release, installer.name, url)
     if asset is None:
         if not release.get("draft"):
             raise CnbError(f"CNB 已公开 {tag}，不向该发行添加新附件。")
         upload_asset(release_id, installer, size)
-        release = release_for(tag)
-        if not release or check_release(release, tag) != release_id:
+        release = release_for(tag, prerelease=preview)
+        if not release or check_release(release, tag, prerelease=preview) != release_id:
             raise CnbError("CNB 上传后未读到原发行记录。")
         asset = attachment(release, installer.name, url)
     if not asset:
@@ -417,14 +433,17 @@ def prepare(version, installer: Path, expected: dict, notes: Path):
     return {"url": url, "id": release_id, "draft": release.get("draft", False), **expected}
 
 
-def promote(version, installer: Path, expected: dict):
-    tag, url, _ = target(version, installer.name)
+def promote(version, installer: Path, expected: dict, *, draft_id=None):
+    tag, url, endpoint = target(version, installer.name)
+    preview = endpoint == CLOUD + "/download/ios-ipa"
     expected_artifact(installer, expected)
     authenticate()
-    release = release_for(tag)
+    release = release_for(tag, prerelease=preview)
     if not release:
         raise CnbError("CNB 缺少待发布的发行草稿。")
-    release_id = check_release(release, tag)
+    release_id = check_release(release, tag, prerelease=preview)
+    if (draft_id is not None and draft_id != release_id) or (preview and len(release.get("assets") or []) != 1):
+        raise CnbError("CNB 发行草稿或附件列表已变动。")
     asset = attachment(release, installer.name, url)
     if not asset:
         raise CnbError("CNB 待发布记录缺少安装包附件。")
@@ -433,9 +452,9 @@ def promote(version, installer: Path, expected: dict):
         if not has_digest:
             verify_draft(tag, installer, expected)
         api("releases", "patch-release", "--release-id", release_id,
-            data={"draft": False, "prerelease": False, "make_latest": "true"})
-        release = release_for(tag)
-        if not release or check_release(release, tag) != release_id or release.get("draft"):
+            data={"draft": False, "prerelease": preview, "make_latest": "false" if preview else "true"})
+        release = release_for(tag, prerelease=preview)
+        if not release or check_release(release, tag, prerelease=preview) != release_id or release.get("draft"):
             raise CnbError("CNB 没有返回已经公开的原发行记录。")
         asset = attachment(release, installer.name, url)
         if not asset:
