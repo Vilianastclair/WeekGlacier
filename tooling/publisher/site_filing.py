@@ -9,6 +9,9 @@ import subprocess
 NUMBER = "36040202000426"
 LINK = '<a class="public-security-record" href="https://beian.mps.gov.cn/#/query/webSearch?code=36040202000426" rel="noreferrer" target="_blank"><img src="/assets/weekglass-filing.png" width="18" height="20" alt="">赣公网安备36040202000426号</a>'
 STYLE = ".footer .public-security-record{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.footer .public-security-record img{width:18px;height:20px;flex:none}.footer .public-security-record:hover{text-decoration:underline}"
+ICP = '<a class="icp-record" href="https://beian.miit.gov.cn/" rel="noreferrer" target="_blank">赣ICP备2026021155号</a>'
+RECORDS = '<nav class="filing-records" aria-label="网站备案">' + LINK + ICP + '</nav>'
+RECORD_STYLE = ".footer .filing-records{flex-wrap:wrap;column-gap:18px;row-gap:4px}.footer .icp-record{white-space:nowrap}.footer .filing-records a:hover{text-decoration:underline}"
 PAGES = ("index", "pricing", "privacy", "support", "terms")
 ROUTE = "    location = /assets/weekglass-filing.png {\n        alias /srv/weekglass-public/assets/weekglass-filing.png;\n    }\n"
 
@@ -17,13 +20,16 @@ def footer(data):
     s=data.decode("utf-8")
     m=list(re.finditer(r'<footer\b[^>]*>.*?</footer>',s,flags=re.S))
     if len(m)!=1: raise ValueError("public page must have one footer")
-    if NUMBER in s:
-        if m[0].group().count(LINK)!=1: raise ValueError("different existing filing entry")
-    else:
-        i=m[0].end()-len("</footer>")
-        s=s[:i]+LINK+s[i:]
+    f=m[0].group()
+    if RECORDS not in f:
+        if "beian.miit.gov.cn" in f or "ICP备" in f: raise ValueError("different existing ICP entry")
+        if NUMBER in f:
+            if f.count(LINK)!=1: raise ValueError("different existing filing entry")
+            f=f.replace(LINK, RECORDS)
+        else: f=f[:-len("</footer>")]+RECORDS+"</footer>"
+        s=s[:m[0].start()]+f+s[m[0].end():]
     # Refresh the previous cached stylesheet only on the pages that use it.
-    s=re.sub(r'(/assets/weekglass\.css)(?:\?v=[\w.-]+)?(?=")',r'\1?v=20261126-filing',s)
+    s=re.sub(r'(/assets/weekglass\.css)(?:\?v=[\w.-]+)?(?=")',r'\1?v=20261126-icp',s)
     return s.encode("utf-8")
 
 
@@ -31,7 +37,9 @@ def file_map(site, icon, vhost=None):
     changed={site/(p+".html"):footer((site/(p+".html")).read_bytes()) for p in PAGES}
     css=site/"assets"/"weekglass.css"
     data=css.read_bytes()
-    changed[css]=data if STYLE.encode() in data else data.rstrip()+b"\n"+STYLE.encode()+b"\n"
+    for rule in (STYLE, RECORD_STYLE):
+        if rule.encode() not in data: data=data.rstrip()+b"\n"+rule.encode()+b"\n"
+    changed[css]=data
     changed[site/"assets"/"weekglass-filing.png"]=icon
     if vhost is not None:
         orig=vhost.read_bytes()
@@ -83,7 +91,7 @@ def deploy(site,icon,vhost):
                     time.sleep(.35)
             for p in PAGES:
                 with urllib.request.urlopen("https://cloud.viliana.cn/"+("" if p=="index" else p),timeout=6) as r:
-                    if LINK not in r.read().decode("utf-8"):raise ValueError("filing footer missing at "+p)
+                    if RECORDS not in r.read().decode("utf-8"):raise ValueError("filing links missing at "+p)
             print("Published filing footer: /, /pricing, /privacy, /support, /terms")
         except Exception:
             for p in reversed(changed):
