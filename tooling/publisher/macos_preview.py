@@ -15,10 +15,18 @@ from macos_preview_bridge import APPCAST, HOST, enclosure, parse_request, route
 
 VHOST = Path("/etc/nginx/conf.d/weekglass-https.conf")
 ANCHOR = b"    location = / {"
+HTTP_ANCHOR = b"\nserver {\n"
 LOCK = "/etc/nginx/.weekglass-windows-download.lock"
 SSH = ["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=12", "wuhan"]
 TTL = 1500
 NS = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
+SIGNATURE = r"[A-Za-z0-9+/]{86}=="
+DOWNLOAD_LOG = """log_format weekglass_mac_preview_download '$status $body_bytes_sent';
+map $request_method $weekglass_mac_preview_get {
+    default 0;
+    GET 1;
+}
+"""
 
 
 def staging(run):
@@ -27,39 +35,71 @@ def staging(run):
     return Path("/run/weekglass-mac-preview-" + run)
 
 
-def feed_for(proof):
-    return "https://" + HOST + enclosure(proof)
+def feed_for(proof, delta=False):
+    return "https://" + HOST + enclosure(proof, delta)
+
+
+def check_enclosure(item, archive, url):
+    return (item.get("url") == url and item.get("length") == str(archive.stat().st_size)
+            and re.fullmatch(SIGNATURE, item.get(NS + "edSignature", "")))
 
 
 def check_payload(root, proof, build):
     archive = root / "WeekGlass.dmg"
+    patch = root / "WeekGlass.delta"
     payload = (root / "appcast.xml").read_bytes()
     items = ET.fromstring(payload).findall("./channel/item")
     if len(items) != 1:
         raise ValueError("预览更新源须包含一个版本")
     item = items[0]
-    pkg = item.find("enclosure")
-    if (item.findtext(NS + "version") != str(build) or pkg is None
-            or pkg.get("url") != feed_for(proof) or pkg.get("length") != str(archive.stat().st_size)
-            or not re.fullmatch(r"[A-Za-z0-9+/]{86}==", pkg.get(NS + "edSignature", ""))
+    packages = item.findall("enclosure")
+    if (item.findtext(NS + "version") != str(build) or len(packages) != 1
+            or not check_enclosure(packages[0], archive, feed_for(proof))
             or not re.search(rb"<!-- sparkle-signatures:\nedSignature: [A-Za-z0-9+/]{86}==\nlength: [0-9]+\n-->\n$", payload)):
         raise ValueError("预览更新源、包长、签名字段或构建号不一致")
+    groups = item.findall(NS + "deltas")
+    if patch.is_file():
+        deltas = groups[0].findall("enclosure") if len(groups) == 1 else []
+        previous = deltas[0].get(NS + "deltaFrom", "") if len(deltas) == 1 else ""
+        if (not re.fullmatch(r"[1-9][0-9]*", previous) or int(previous) >= build
+                or not 0 < patch.stat().st_size < archive.stat().st_size
+                or not check_enclosure(deltas[0], patch, feed_for(proof, delta=True))):
+            raise ValueError("预览差量文件与签名更新源不一致")
+    elif groups:
+        raise ValueError("预览更新源列出了未暂存的差量文件")
     return payload
 
 
-def config(root, proof):
+def config(root, proof, has_delta):
     prefix = route(proof)
-    attachment = enclosure(proof)
     sock = root / "tls" / "origin.sock"
+    assets = [("dmg", "WeekGlass.dmg", enclosure(proof))]
+    if has_delta:
+        assets.append(("delta", "WeekGlass.delta", enclosure(proof, delta=True)))
+    rewrites = ""
+    locations = ""
+    for kind, name, url_path in assets:
+        rewrites += ('if ($weekglass_mac_preview_key = "unix:{0}:{1}") {{\n'
+                     '    rewrite ^ {2}/{3} last;\n'
+                     '}}\n').format(sock, url_path, prefix, kind)
+        locations += """location = {prefix}/{kind} {{
+    internal;
+    if ($request_method !~ "^(GET|HEAD)$") {{ return 405; }}
+    autoindex off;
+    access_log {root}/{kind}.log weekglass_mac_preview_download if=$weekglass_mac_preview_get;
+    default_type application/octet-stream;
+    add_header Cache-Control "private, no-store" always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options nosniff always;
+    alias {root}/{name};
+}}
+""".format(prefix=prefix, kind=kind, root=root, name=name)
     return """listen unix:{sock} ssl;
 set $weekglass_mac_preview_key "$server_addr:$uri";
 if ($weekglass_mac_preview_key = "unix:{sock}:{appcast}") {{
     rewrite ^ {prefix}/appcast last;
 }}
-if ($weekglass_mac_preview_key = "unix:{sock}:{attachment}") {{
-    rewrite ^ {prefix}/archive last;
-}}
-if ($server_addr = "unix:{sock}") {{ return 404; }}
+{rewrites}if ($server_addr = "unix:{sock}") {{ return 404; }}
 location = {prefix}/appcast {{
     internal;
     if ($request_method !~ "^(GET|HEAD)$") {{ return 405; }}
@@ -71,18 +111,7 @@ location = {prefix}/appcast {{
     add_header X-Content-Type-Options nosniff always;
     alias {root}/appcast.xml;
 }}
-location = {prefix}/archive {{
-    internal;
-    if ($request_method !~ "^(GET|HEAD)$") {{ return 405; }}
-    autoindex off;
-    access_log off;
-    default_type application/octet-stream;
-    add_header Cache-Control "private, no-store" always;
-    add_header Strict-Transport-Security "max-age=31536000" always;
-    add_header X-Content-Type-Options nosniff always;
-    alias {root}/WeekGlass.dmg;
-}}
-location = {prefix} {{
+{locations}location = {prefix} {{
     if ($request_method != GET) {{ return 404; }}
     access_log off;
     add_header Cache-Control "private, no-store" always;
@@ -99,16 +128,17 @@ location = {prefix} {{
     proxy_send_timeout 120s;
     proxy_buffering off;
 }}
-""".format(sock=sock, appcast=APPCAST, prefix=prefix, attachment=attachment, host=HOST, root=root)
+""".format(sock=sock, appcast=APPCAST, prefix=prefix, rewrites=rewrites,
+           locations=locations, host=HOST, root=root)
 
 
-def include(root):
+def include(root, name="nginx.inc"):
     # A restart with an empty /run must still load the production vhost.
-    return ("    include " + str(root / "nginx.inc") + "*;\n").encode("ascii")
+    return ("    include " + str(root / name) + "*;\n").encode("ascii")
 
 
 def remove_stale_includes(data):
-    return re.sub(rb"(?m)^    include /run/weekglass-mac-preview-([1-9][0-9]{0,19})/nginx\.inc\*;\n",
+    return re.sub(rb"(?m)^    include /run/weekglass-mac-preview-([1-9][0-9]{0,19})/(?:nginx|downloads)\.inc\*;\n",
                   lambda m: m[0] if staging(m[1].decode("ascii")).is_dir() else b"", data)
 
 
@@ -147,14 +177,27 @@ def unit(root, cleanup=False):
 
 
 def remove_staging(root):
-    names = ("appcast.xml", "WeekGlass.dmg", "request.json", "macos_preview.py",
-             "macos_preview_bridge.py", "nginx.inc", "edge.sock")
+    names = ("appcast.xml", "WeekGlass.dmg", "WeekGlass.delta", "request.json", "macos_preview.py",
+             "macos_preview_bridge.py", "nginx.inc", "downloads.inc", "dmg.log", "delta.log", "edge.sock")
     for path in [root / "tls" / "origin.sock"] + [root / n for n in names]:
         if path.exists():
             path.unlink()
     if (root / "tls").is_dir():
         (root / "tls").rmdir()
     root.rmdir()
+
+
+def download_receipt(root, run):
+    result = {"run": run}
+    for kind in ("dmg", "delta"):
+        path = root / (kind + ".log")
+        rows = []
+        if path.is_file():
+            for line in path.read_text(encoding="ascii").splitlines():
+                status, body_bytes = map(int, line.split())
+                rows.append({"status": status, "body_bytes": body_bytes})
+        result[kind] = rows
+    return result
 
 
 def retire(run):
@@ -166,18 +209,22 @@ def retire(run):
             subprocess.run(["systemctl", "stop", svc], stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL, timeout=20)
         current = VHOST.read_bytes()
-        specific = include(root)
-        if specific in current:
-            if current.count(specific) != 1:
+        specific = (include(root), include(root, "downloads.inc"))
+        if any(entry in current for entry in specific):
+            if any(current.count(entry) > 1 for entry in specific):
                 raise ValueError("验收配置引用不唯一")
             try:
-                set_vhost(current.replace(specific, b"", 1))
+                set_vhost(current.replace(specific[0], b"", 1).replace(specific[1], b"", 1))
                 system("nginx", "-t")
                 system("systemctl", "reload", "nginx")
             except Exception:
                 set_vhost(current)
                 raise
-        remove_staging(root)
+        try:
+            receipt = download_receipt(root, run)
+        finally:
+            remove_staging(root)
+    print(json.dumps(receipt))
 
 
 def activate(run, build):
@@ -189,26 +236,34 @@ def activate(run, build):
         raise ValueError("预览构建或验收运行编号不一致")
     proof = info["proof"]
     payload = check_payload(root, proof, build)
+    has_delta = (root / "WeekGlass.delta").is_file()
     with lock():
         before = remove_stale_includes(VHOST.read_bytes())
-        if before.count(ANCHOR) != 1 or b"    include /run/weekglass-mac-preview-" in before:
+        if (before.count(ANCHOR) != 1 or before.count(HTTP_ANCHOR) != 1
+                or b"    include /run/weekglass-mac-preview-" in before):
             raise ValueError("已有 Mac 验收通道或网站入口结构已变化")
         nginx_gid = grp.getgrnam("nginx").gr_gid
         os.chown(str(root), 0, nginx_gid)
         root.chmod(0o750)
         (root / "tls").mkdir(mode=0o700)
-        for name in ("WeekGlass.dmg", "appcast.xml"):
+        assets = ["WeekGlass.dmg", "appcast.xml"] + (["WeekGlass.delta"] if has_delta else [])
+        for name in assets:
             path = root / name
             os.chown(str(path), 0, nginx_gid)
             path.chmod(0o640)
-        (root / "nginx.inc").write_text(config(root, proof), encoding="ascii")
+        (root / "nginx.inc").write_text(config(root, proof, has_delta), encoding="ascii")
+        (root / "downloads.inc").write_text(DOWNLOAD_LOG, encoding="ascii")
+        for kind in ("dmg", "delta") if has_delta else ("dmg",):
+            fd = os.open(str(root / (kind + ".log")), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            os.close(fd)
         system("systemd-run", "--quiet", "--collect", "--unit=" + unit(root, cleanup=True),
                "--on-active=" + str(TTL) + "s", "--timer-property=AccuracySec=1s",
                "/usr/bin/python3", "-B", str(root / "macos_preview.py"), "remote-stop", run)
         system("systemd-run", "--quiet", "--collect", "--unit=" + unit(root),
                "--property=RuntimeMaxSec=" + str(TTL) + "s", "--property=UMask=0077",
                "/usr/bin/python3", "-B", str(root / "macos_preview_bridge.py"), "serve", str(root))
-        set_vhost(before.replace(ANCHOR, include(root) + ANCHOR, 1))
+        config_with_lane = before.replace(HTTP_ANCHOR, b"\n" + include(root, "downloads.inc") + HTTP_ANCHOR[1:], 1)
+        set_vhost(config_with_lane.replace(ANCHOR, include(root) + ANCHOR, 1))
         system("nginx", "-t")
         system("systemctl", "reload", "nginx")
         for attempt in range(10):
@@ -225,11 +280,13 @@ def activate(run, build):
     print(json.dumps({"run": run, "build": build, "expires_in_seconds": TTL}))
 
 
-def staged_activate(info, request, feed, dmg, build):
+def staged_activate(info, request, feed, dmg, build, *, delta=None):
     run = info["run"]
     root = staging(run)
     files = [(Path(__file__).with_name(name), name) for name in ("macos_preview.py", "macos_preview_bridge.py")]
     files += [(request, "request.json"), (feed, "appcast.xml"), (dmg, "WeekGlass.dmg")]
+    if delta is not None:
+        files.append((delta, "WeekGlass.delta"))
     if not all(path.is_file() and not path.is_symlink() for path, _ in files):
         raise ValueError("验收请求、更新源与安装包须为现有文件")
     helper = "/usr/bin/python3 -B " + (root / "macos_preview.py").as_posix()
@@ -265,6 +322,9 @@ if __name__ == "__main__":
             choice.add_argument("feed", type=Path)
             choice.add_argument("dmg", type=Path)
             choice.add_argument("build", type=int)
+            choice.add_argument("--delta", type=Path)
+        else:
+            choice.add_argument("--delta", action="store_true")
     for command in ("stop", "remote-stop", "remote-start"):
         choice = sub.add_parser(command)
         choice.add_argument("run")
@@ -272,9 +332,10 @@ if __name__ == "__main__":
             choice.add_argument("build", type=int)
     args = parser.parse_args()
     if args.action == "url":
-        print(feed_for(parse_request(args.request)["proof"]))
+        print(feed_for(parse_request(args.request)["proof"], delta=args.delta))
     elif args.action == "start":
-        staged_activate(parse_request(args.request), args.request, args.feed, args.dmg, args.build)
+        staged_activate(parse_request(args.request), args.request, args.feed, args.dmg, args.build,
+                        delta=args.delta)
     elif args.action == "stop":
         root = staging(args.run)
         subprocess.run(SSH + ["test ! -d " + root.as_posix() + " || /usr/bin/python3 -B "

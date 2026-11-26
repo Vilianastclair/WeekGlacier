@@ -49,8 +49,8 @@ def route(proof):
     return "/_weekglass-macos-preview/" + proof[:32]
 
 
-def enclosure(proof):
-    return route(proof) + "/WeekGlass.dmg"
+def enclosure(proof, delta=False):
+    return route(proof) + ("/WeekGlass.delta" if delta else "/WeekGlass.dmg")
 
 
 async def copy_stream(reader, writer):
