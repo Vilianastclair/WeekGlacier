@@ -29,9 +29,62 @@ REMOTE_SCRIPT = Path(__file__).with_name('remote_store.py').read_text(encoding='
 def ssh_command(host, action):
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,100}', host):
         raise ValueError('Use a configured SSH host alias')
-    return ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15',
-            '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3', host,
-            'python3 -c ' + shlex.quote(REMOTE_SCRIPT) + ' ' + shlex.quote(action)]
+    options = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15',
+               '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3']
+    if action.startswith('windows-release-'):
+        options += ['-o', 'StrictHostKeyChecking=yes', '-o', 'UpdateHostKeys=no']
+    return ['ssh', *options, host, 'python3 -c ' + shlex.quote(REMOTE_SCRIPT) + ' ' + shlex.quote(action)]
+
+
+def _windows_command(action, *, request=None, archive=None):
+    try:
+        options = {'stdin': archive} if archive is not None else {
+            'input': json.dumps(request).encode() if request is not None else b''}
+        result = subprocess.run(ssh_command('wuhan', action), **options, timeout=600,
+                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+        return json.loads(result.stdout)
+    except subprocess.CalledProcessError as error:
+        raise RuntimeError('Windows update host: ' + error.stderr.decode(errors='replace')[-1400:]) from None
+    except subprocess.TimeoutExpired:
+        raise RuntimeError('Windows update host timed out. Resume from the saved release record.') from None
+
+
+def windows_release_preflight():
+    result = _windows_command('windows-release-preflight')
+    if result.get('scope') != publication.channel_path('windows-x64') or 'head' not in result:
+        raise ValueError('Unexpected Windows update host scope')
+    return result
+
+
+def activate_windows_release(store, index, expected_head, *, renewal=False):
+    name = publication.channel_path('windows-x64')
+    if name not in index:
+        raise ValueError('Windows release inventory lacks its channel')
+    immutable = {key: item for key, item in index.items() if key != name}
+    missing = _windows_command('windows-release-inventory', request=immutable)['missing']
+    if len(missing) != len(set(missing)) or any(key not in immutable for key in missing):
+        raise ValueError('Invalid Windows update host inventory')
+    selected = dict(index) if renewal else {key: index[key] for key in [*missing, name]}
+    request = {'files': selected, 'expected_head': expected_head}
+    # Keep the spool alongside the persisted candidate, not in machine-wide temporary space.
+    with tempfile.TemporaryFile(dir=store.parent) as archive:
+        with tarfile.open(fileobj=archive, mode='w') as tar:
+            data = json.dumps(request).encode()
+            info = tarfile.TarInfo('INDEX.json'); info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+            for key, item in sorted(selected.items()):
+                data = wg.child(store, key).read_bytes()
+                if len(data) != item['size'] or wg.digest(data) != item['sha256']:
+                    raise ValueError('Local Windows publication changed after validation')
+                info = tarfile.TarInfo(key); info.size = len(data); info.mode = 0o644
+                tar.addfile(info, io.BytesIO(data))
+        archive.seek(0)
+        action = 'windows-release-renew' if renewal else 'windows-release-activate'
+        result = _windows_command(action, archive=archive)
+    if _windows_command('windows-release-inventory', request=index)['missing']:
+        raise ValueError('Windows update host integrity mismatch after publication')
+    return {**result, 'remote_verified': True, 'reused_files': len(index) - len(selected)}
 
 
 def publish(store, public, host='weekglass-update-host', channel='stable', dry_run=False, platform='windows-x64'):
