@@ -1,4 +1,5 @@
 import copy
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -56,16 +57,71 @@ class ReleaseTests(unittest.TestCase):
             prepare.assert_not_called()
 
     def test_download_only_never_switches_cloud(self):
-        with (patch.object(app, "cloud") as cloud, patch.object(app, "github_preflight"),
+        with (patch.object(app, "cloud") as cloud, patch.object(app.cnb, "prepare") as cnb,
+              patch.object(app.website, "switch") as website, patch.object(app, "github_preflight"),
               patch.object(app, "push_tag") as push, patch.object(app, "github_release", return_value=None),
               patch.object(app, "prepare", return_value=(self.job, self.installer, self.installer)),
               patch.object(app, "inspect", return_value=(self.spec, self.job)),
               patch.object(app, "publish_github") as github):
             app.publish(self.root, self.spec, self.job, "publish-download", self.notes)
         cloud.assert_not_called()
+        cnb.assert_not_called()
+        website.assert_not_called()
         push.assert_called_once_with(self.root, self.spec, dry_run=True)
         github.assert_called_once()
         self.assertEqual(app.file_json(self.root / "release.json")["stage"], "complete")
+
+    def test_windows_release_stages_both_downloads_before_publication(self):
+        stages = []
+        self.job["windows_runtime"] = {}
+        cnb_url = "https://example.test/cnb/download"
+        redirect_base = {"target": "https://example.test/old"}
+
+        def cloud(action, platform, *args):
+            stages.append(action)
+            return json.dumps({"verified": True})
+
+        def step(name, result=None):
+            def run(*args, **kwargs):
+                stages.append(name)
+                return result
+            return run
+
+        with (patch.object(app, "cloud", side_effect=cloud), patch.object(app, "github_preflight"),
+              patch.object(app, "push_tag"), patch.object(app, "github_release", return_value=None),
+              patch.object(app, "prepare", return_value=(self.job, self.installer, self.installer)),
+              patch.object(app, "inspect", return_value=(self.spec, self.job)),
+              patch.object(app, "runtime_inventory", return_value={}),
+              patch.object(app.cnb, "preflight", side_effect=step("cnb_preflight")),
+              patch.object(app.website, "preflight", side_effect=step("website_preflight", redirect_base)),
+              patch.object(app.cnb, "prepare", side_effect=step("cnb_draft")),
+              patch.object(app, "prepare_github", side_effect=step("github_draft")),
+              patch.object(app, "promote_github", side_effect=step("github_public")),
+              patch.object(app.cnb, "promote", side_effect=step("cnb_public", {"url": cnb_url})),
+              patch.object(app.website, "switch", side_effect=step("website_switch", {"verified": True})) as redirect):
+            app.publish(self.root, self.spec, self.job, "publish", self.notes)
+
+        self.assertEqual(stages, ["preflight", "cnb_preflight", "website_preflight", "build", "cnb_draft",
+                                  "github_draft", "github_public", "cnb_public", "website_switch", "publish"])
+        redirect.assert_called_once_with("0.22.7", cnb_url, {
+            **self.job["asset"], "range_start": 3, "range_bytes": b"didate installer".hex(),
+        }, redirect_base)
+        for name in ("cnb-publication.json", "website-publication.json", "update-publication.json"):
+            self.assertTrue((self.root / name).is_file())
+        self.assertEqual(app.file_json(self.root / "release.json")["stage"], "complete")
+
+    def test_cnb_preflight_failure_stops_before_publication(self):
+        with (patch.object(app, "cloud", return_value="{}"), patch.object(app, "github_preflight"),
+              patch.object(app, "push_tag") as push, patch.object(app, "github_release", return_value=None),
+              patch.object(app.cnb, "preflight", side_effect=RuntimeError("not logged in")),
+              patch.object(app.cnb, "prepare") as cnb_prepare, patch.object(app, "prepare_github") as github_prepare,
+              patch.object(app.website, "switch") as website_switch):
+            with self.assertRaisesRegex(app.ReleaseError, "CNB：not logged in"):
+                app.publish(self.root, self.spec, self.job, "publish", self.notes)
+        push.assert_called_once_with(self.root, self.spec, dry_run=True)
+        cnb_prepare.assert_not_called()
+        github_prepare.assert_not_called()
+        website_switch.assert_not_called()
 
     def test_resume_after_ambiguous_github_publication_without_reupload(self):
         state = {"tag": None, "release": None, "commands": []}

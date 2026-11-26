@@ -18,6 +18,9 @@ import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+import cnb
+import website
+
 REPO = "Vilianastclair/WeekGlass"
 REMOTE = f"https://github.com/{REPO}.git"
 API = f"https://api.github.com/repos/{REPO}"
@@ -39,6 +42,13 @@ class ReleaseError(RuntimeError):
 
 def announce(message):
     print(message, flush=True)
+
+
+def destination(name, operation, *args, **kwargs):
+    try:
+        return operation(*args, **kwargs)
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise ReleaseError(f"{name}：{exc}") from exc
 
 
 def run(command, *, cwd=ROOT, capture=True, timeout=None, log=None):
@@ -416,7 +426,19 @@ def verify_download(tag, installer, expected):
     return release["html_url"]
 
 
-def publish_github(source, spec, job, installer, notes):
+def expected_redirect_bytes(installer, expected):
+    start = min(65536, expected["bytes"] - 16)
+    if start <= 0:
+        raise ReleaseError("安装包过小，无法验证非零起点的续传。")
+    with installer.open("rb") as stream:
+        stream.seek(start)
+        sample = stream.read(16)
+    if len(sample) != 16:
+        raise ReleaseError("读取安装包的续传校验段失败。")
+    return {**expected, "range_start": start, "range_bytes": sample.hex()}
+
+
+def prepare_github(source, spec, job, installer, notes):
     path, tag = spec["path"], spec["tag"]
     if remote_tags(source, tag)[tag] != spec["commit"]:
         push_tag(source, spec)
@@ -450,11 +472,27 @@ def publish_github(source, spec, job, installer, notes):
         release = github_release(tag)
         if not release or not verify_asset(release, installer, job["asset"]):
             raise ReleaseError("GitHub 未返回已验证的安装包附件。")
+    return release
+
+
+def promote_github(spec, job, installer, notes, release=None):
+    path, tag = spec["path"], spec["tag"]
+    if release is None:
+        release = github_release(tag)
+    if not release or release["id"] != job["github_release_id"] or release["prerelease"] or \
+            (release.get("body") or "").replace("\r\n", "\n").strip() != notes.read_text(encoding="utf-8") or \
+            len(release["assets"]) != 1 or not verify_asset(release, installer, job["asset"]):
+        raise ReleaseError("GitHub 发行内容已变化，未转为正式发行。")
     if release["draft"]:
-        run([gh, "release", "edit", tag, "--repo", REPO, "--draft=false"], timeout=60)
+        run([gh_executable(), "release", "edit", tag, "--repo", REPO, "--draft=false"], timeout=60)
     link = verify_download(tag, installer, job["asset"])
     save(path, job, stage="github_public", github_url=link)
     announce(f"公开下载已验证：{link}")
+
+
+def publish_github(source, spec, job, installer, notes):
+    release = prepare_github(source, spec, job, installer, notes)
+    promote_github(spec, job, installer, notes, release)
 
 
 def publish(source, spec, job, mode, input_notes):
@@ -466,6 +504,7 @@ def publish(source, spec, job, mode, input_notes):
         raise ReleaseError("发行说明为空。")
     if job and job.get("mode") and job["mode"] != mode:
         raise ReleaseError("同一版本已有发布记录。请使用当时的发布方式重试。")
+    full_windows = mode == "publish" and spec["platform"] == "windows-x64"
     if mode == "publish":
         # Verify route management before ever staging a GitHub draft or Git tag.
         announce("正在核对应用内更新和续签权限。")
@@ -474,6 +513,11 @@ def publish(source, spec, job, mode, input_notes):
     push_tag(source, spec, dry_run=True)
     if not (job and job.get("mode")) and github_release(spec["tag"]):
         raise ReleaseError("该标签已有 GitHub 发行记录，请使用新版本。")
+    if full_windows:
+        announce("正在核对 CNB 和官网下载入口。")
+        destination("CNB", cnb.preflight, spec["version"], artifact_name(spec["platform"], spec["version"]),
+                    resume=bool(job and job.get("mode")))
+        redirect_baseline = destination("官网下载", website.preflight)
     reused = bool(job and job.get("asset"))
     job, installer, target = prepare(source, spec, job)
     # A build may take minutes. Re-read online limits before staging any remote changes.
@@ -486,6 +530,10 @@ def publish(source, spec, job, mode, input_notes):
     if not job.get("mode"):
         notes.write_text(note_text, encoding="utf-8", newline="\n")
         save(path, job, mode=mode)
+    if full_windows:
+        redirect_base = path / "website-baseline.json"
+        if not redirect_base.exists():
+            write_json(redirect_base, redirect_baseline)
     if mode == "publish":
         base = path / "baseline.json"
         store = path / "update"
@@ -500,26 +548,50 @@ def publish(source, spec, job, mode, input_notes):
             result = json.loads(cloud("build", spec["platform"], *options, "--target", target))
             write_json(path / "update-candidate.json", result)
             save(path, job, cloud_prepared=True)
-    publish_github(source, spec, job, installer, notes)
+    if full_windows:
+        announce("正在准备 CNB 和 GitHub 的安装包草稿。")
+        destination("CNB", cnb.prepare, spec["version"], installer, job["asset"], notes)
+        prepare_github(source, spec, job, installer, notes)
+        save(path, job, stage="downloads_prepared")
+        promote_github(spec, job, installer, notes)
+        announce("正在公开并验收 CNB 安装包。")
+        cnb_release = destination("CNB", cnb.promote, spec["version"], installer, job["asset"])
+        write_json(path / "cnb-publication.json", cnb_release)
+        save(path, job, stage="cnb_public", cnb_url=cnb_release["url"])
+        announce("正在切换并验收官网下载入口。")
+        website_report = destination("官网下载", website.switch, spec["version"], cnb_release["url"],
+                                     expected_redirect_bytes(installer, job["asset"]), file_json(redirect_base))
+        write_json(path / "website-publication.json", website_report)
+        save(path, job, stage="website_verified", website_report="website-publication.json")
+    else:
+        publish_github(source, spec, job, installer, notes)
     if mode == "publish":
         announce("正在切换并验收应用内更新频道。")
         result = json.loads(cloud("publish", spec["platform"], *options))
         write_json(path / "update-publication.json", result)
         save(path, job, update_report="update-publication.json")
     save(path, job, stage="complete")
-    final_message = "GitHub 安装包与应用内更新已发布。" if mode == "publish" else "GitHub 安装包已发布。应用内更新频道保持原状。"
+    final_message = ("应用内更新、CNB 下载和 GitHub 源码与安装包已发布。" if full_windows else
+                     "GitHub 安装包与应用内更新已发布。" if mode == "publish" else
+                     "GitHub 安装包已发布。应用内更新频道保持原状。")
     announce(f"{final_message}\n发布记录：{path / 'release.json'}")
 
 
-def check_destinations(platform, source):
+def check_destinations(platform, source, spec, job):
     failures = 0
-    for name, check in (("安装包构建", lambda: run([*POWERSHELL, TOOLS / "BuildCandidate.ps1", "-CheckOnly",
+    checks = [("安装包构建", lambda: run([*POWERSHELL, TOOLS / "BuildCandidate.ps1", "-CheckOnly",
                                                "-Platform", platform, "-Source", source], timeout=90)),
                         ("GitHub 下载", github_preflight),
-                        ("应用内更新", lambda: cloud("preflight", platform))):
+                        ("应用内更新", lambda: cloud("preflight", platform))]
+    if platform == "windows-x64":
+        version = spec["version"]
+        checks += [("CNB 下载", lambda: cnb.preflight(version, artifact_name(platform, version),
+                                                     resume=bool(job and job.get("mode")))),
+                   ("官网下载", website.preflight)]
+    for name, check in checks:
         try:
             check()
-        except ReleaseError as exc:
+        except (OSError, ValueError, RuntimeError) as exc:
             announce(f"{name}检查未通过：{exc}")
             failures += 1
         else:
@@ -541,9 +613,9 @@ def main(argv=None):
     source = (args.source or ROOT.parent / "source" / platform_source).absolute()
     try:
         if args.action == "plan":
-            inspect(source, args.platform, plan_only=True)
+            spec, job = inspect(source, args.platform, plan_only=True)
             announce("版本、源码和标签检查通过。")
-            return int(bool(check_destinations(args.platform, source)))
+            return int(bool(check_destinations(args.platform, source, spec, job)))
         else:
             with release_lock():
                 spec, job = inspect(source, args.platform, local_only=args.action == "prepare")
