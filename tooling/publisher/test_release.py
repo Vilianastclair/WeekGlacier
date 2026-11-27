@@ -9,6 +9,23 @@ import release as app
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_src_cleanup_error_does_not_override_the_build_result(self):
+        for successful in (True, False):
+            with self.subTest(successful=successful), tempfile.TemporaryDirectory() as name:
+                job = Path(name)
+                def git_step(source, *args):
+                    if "remove" in args:
+                        raise app.ReleaseError("working tree busy")
+                with (patch.object(app, "git", side_effect=git_step),
+                      patch.object(app, "announce"),
+                      patch.object(app, "run", side_effect=None if successful else app.ReleaseError("compiler failed"))):
+                    if successful:
+                        app.isolated_build(job, self.spec, job, job / "package")
+                    else:
+                        with self.assertRaisesRegex(app.ReleaseError, "compiler failed"):
+                            app.isolated_build(job, self.spec, job, job / "package")
+                self.assertIn("working tree busy", (job / "cleanup.log").read_text(encoding="utf-8"))
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)

@@ -312,7 +312,15 @@ def isolated_build(source, spec, job_path, output):
             log=job_path / "build.log")
     finally:
         require_direct_child(worktree, job_path)
-        git(source, "worktree", "remove", "--force", worktree)
+        try:
+            git(source, "worktree", "remove", "--force", worktree)
+        except ReleaseError as error:
+            # The build deposits its verified package outside the disposable src.
+            # A Windows file lock during cleanup must not undo that result or
+            # mask a build error already in flight. Never remove an unregistered tree.
+            warning = f"构建工作区未清理：{worktree}\n{error}"
+            (job_path / "cleanup.log").write_text(warning, encoding="utf-8")
+            announce(warning)
 
 
 def integrity(path):
