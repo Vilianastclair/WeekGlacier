@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 set -eu -o pipefail
-stage=/srv/weekglass/releases/teaching-week-20261127
+stage=$(cd "$(dirname "$0")" && pwd -P)
+[[ "$stage" == /srv/weekglass/releases/teaching-week-* ]]
 cd "$stage"
 base=weekglass-api:schedule-20261118-macos1
-candidate=weekglass-api:teaching-week-20261127
 compose=/srv/weekglass
 source_commit=$(cat source-commit)
 [[ "$source_commit" =~ ^[0-9a-f]{40}$ ]]
+candidate="weekglass-api:teaching-week-${source_commit:0:12}"
 old_id=$(docker image inspect --format '{{.Id}}' "$base")
 prepare() (
   set -eu
