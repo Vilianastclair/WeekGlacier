@@ -7,6 +7,31 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 import cnb, macos_release as release, macos_delta as d, macos_sign as sign, macos_site as site
 
 class MacDeltaTest(unittest.TestCase):
+    def test_new_draft_receipt_survives_a_delayed_release_listing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp); installer=root/'sample.dmg';installer.write_bytes(b'dmg')
+            notes=root/'notes.md';notes.write_text('Prepared release',encoding='utf-8')
+            spec=dict(tag='v0.22.17',version='0.22.17',commit='a'*40,path=root)
+            api=Mock();api.REPO='owner/project';api.github_release.return_value=None
+            api.remote_tags.return_value={spec['tag']:spec['commit']}
+            result=dict(tag_name=spec['tag'],id=17,draft=True,prerelease=False,body='Prepared release',assets=[])
+            def gh(*args):
+                if args[0]=='--method':
+                    self.assertEqual(args[:3],('--method','POST','repos/owner/project/releases'))
+                    request=json.loads(Path(args[-1]).read_text())
+                    self.assertTrue(request['draft']);self.assertFalse(request['prerelease'])
+                    self.assertEqual(request['target_commitish'],spec['commit'])
+                    return json.dumps(result)
+                self.assertEqual(args,('repos/owner/project/releases/17',))
+                return json.dumps(dict(result,assets=[{'name':installer.name,'state':'uploaded'}]))
+            api.gh_api.side_effect=gh
+            api.write_json.side_effect=lambda p,v:p.write_text(json.dumps(v))
+            api.verify_asset.side_effect=lambda r,p,e:any(a['name']==p.name for a in r['assets'])
+            job={}
+            out=release.github_assets(api,root,spec,[(installer,{})],notes,job)
+            self.assertEqual(out['assets'][0]['name'],installer.name);self.assertEqual(job['github_id'],17)
+            api.github_release.assert_called_once_with(spec['tag'])
+
     def make(self,root,arch='arm64',patch_size=19):
         version='0.22.19';build=71;old=69
         def data(name,content):
