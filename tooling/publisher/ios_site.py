@@ -26,6 +26,8 @@ PUBLIC_SITE = Path(__file__).resolve().parents[2] / "infra/weekglass/public-site
 
 
 def homepage(data):
+    data = data.replace("官方云让 Windows、Android 和 macOS 共享日程。".encode(),
+                        "在电脑和手机之间同步日程与教学周。".encode())
     if data.count(BUTTON) == 1:
         return data
     if b'href="/download/ios"' in data or data.count(MAC_BUTTON) != 1:
