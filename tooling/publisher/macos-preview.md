@@ -12,7 +12,16 @@
 
 ## 发行维护
 
-用私有验收运行的请求生成附件 URL，并在维护机上把这个 URL 写入正式 Ed25519 签发的预览更新源。
+对一次正式候选的重启与账号验收，先运行 `release.py prepare --platform macos` 收取双架构候选。在与产品源码一致的专用验收工作区写入构建编号 `tooling/macos-release-ui/package-run` 并提交。私有验收运行发布接入请求后，维护机执行：
+
+```powershell
+$Python = 'C:/WG/.venv-updates/Scripts/python.exe'
+& $Python C:/WG/development/tooling/publisher/macos_journey_delivery.py --source C:/WG/source/macos --fixture C:/WG/work/macos-release-ui-66 --journey $Run
+```
+
+`$Run` 是正在运行的私有界面验收编号。维护工具核对两个提交、构建记录和当前验收运行，直接从对应原生构建取回私有后继镜像，签发后仅向这次 Mac 验收投递。完成后执行下文的撤回命令。
+
+单独验收差量传输时，使用私有运行的接入请求和已按该地址签发的更新源：
 
 ```powershell
 $Python = 'C:\WG\.venv-updates\Scripts\python.exe'
@@ -28,7 +37,7 @@ $Enclosure = & $Python $Preview url $Request
 通道在启动 25 分钟后自动撤回；新版完成下载后可提前撤回：
 
 ```powershell
-$Run = (Get-Content -Raw -LiteralPath $Request | ConvertFrom-Json).run
+$Preview = 'C:/WG/development/tooling/publisher/macos_preview.py'
 & $Python $Preview stop $Run
 ```
 

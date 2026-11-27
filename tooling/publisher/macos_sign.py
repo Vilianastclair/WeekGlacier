@@ -101,6 +101,16 @@ def appcast(key, *, archive, url, version, build, pinned_key, delta=None):
     return body + f"<!-- sparkle-signatures:\nedSignature: {signature}\nlength: {len(body)}\n-->\n".encode("ascii")
 
 
+def write_journey_feed(output, proof, archive, version, build, pinned_key):
+    """Sign only the dedicated first-party preview enclosure, inside the signer."""
+    import re
+    from macos_preview import feed_for
+    if (not re.fullmatch("[0-9a-f]{64}", proof) or archive.name != f"WeekGlass-private-arm64-{version}.dmg"):
+        raise ValueError("验收请求或私有后继镜像名称无效。")
+    output.write_bytes(appcast(signing_key(), archive=archive, url=feed_for(proof),
+                               version=version, build=build, pinned_key=pinned_key))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["initialize", "public", "sign-feed"])
