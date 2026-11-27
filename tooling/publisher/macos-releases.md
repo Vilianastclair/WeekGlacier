@@ -16,6 +16,17 @@
 
 发布命令保持不变。发布器核对候选、来源和差量回执，用本机的 Ed25519 密钥分别签署完整 DMG、较小的补丁与最终 appcast。各架构的完整包和适用补丁全部进入 GitHub 与 CNB 草稿，核验后再公开附件、切换官网。客户端的 `deltaFrom` 须与实际安装的构建号一致；旧版不匹配、应用文件有改动或补丁应用失败时，Sparkle 使用同一签名源内的完整 DMG。若补丁实测不比 DMG 小，发布器保留大小记录，仅提供完整包。已上传且身份一致的附件可以复用。每个架构的版本入口拒绝降级。发行记录保存在 `.release-jobs/macos-版本+构建号/release.json`。
 
+## 0.22.17 的双架构差量已上线
+
+[GitHub 正式发行](https://github.com/Vilianastclair/WeekGlass/releases/tag/v0.22.17)、[CNB 发行](https://cnb.cool/viliana-weekglass/downloads/-/releases/v0.22.17)与[官网](https://cloud.viliana.cn/download/macos)提供 0.22.17+66。产品提交为 `15184994b719c490e99b7dc0f3327c31df038d2f`。[原生构建](https://github.com/Vilianastclair/WeekGlass-macOS-validation/actions/runs/45987783084)从公开的构建 61 分别生成补丁，实际应用后核对了目标代码签名。
+
+| 架构 | 61 升至 66 的补丁 | 完整 DMG |
+| --- | ---: | ---: |
+| Apple Silicon | 1,324,014 字节 | 52,300,771 字节 |
+| Intel | 1,364,966 字节 | 54,204,305 字节 |
+
+发布后，从两个公开更新源取回签名清单，再从它们指向的 CNB 地址下载补丁，均通过客户端固定公钥的验签。用同一公钥也验过对应完整 DMG。[Apple Silicon 界面验收](https://github.com/Vilianastclair/WeekGlass-macOS-validation/actions/runs/45990313319)从正式 66 升至私有 68，用完整 DMG 验证了自动弹出重启选择、暂缓、从设置重新打开、登录和日程保留。`C:/WG/development/.release-jobs/macos-0.22.17+66/release.json` 保存本次正式资产和渠道记录。
+
 ## 已发布的 61 可以直接接收差量
 
 [原生生成记录](https://github.com/Vilianastclair/WeekGlass-macOS-validation/actions/runs/45826925403)把公开的 Apple Silicon 0.22.12+61 和普通签名的私有 0.22.13+62 制成补丁。[实机升级](https://github.com/Vilianastclair/WeekGlass-macOS-validation/actions/runs/45827949820)使用未修改的公开客户端。更新器只下载了 51,326 字节的补丁，返回 HTTP 200；52,279,521 字节的完整 DMG 没有被请求。这一对版本的传输量减少 99.90%。新进程从原路径启动，完整资源与代码签名验证通过，代码目录标识和目标一致。两条公开订阅保持构建 61；直接使用已经安装的 61，无需重新发行。
