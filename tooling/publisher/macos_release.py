@@ -75,11 +75,23 @@ def github_assets(api, source, spec, files, notes, job):
     if ref is None: api.push_tag(source,spec)
     if api.remote_tags(source,tag)[tag] != commit: raise ValueError("公开源码标签与构建提交不同")
     gh = api.gh_executable()
-    release = api.github_release(tag)
+    def recorded():
+        if job.get("github_id") is None:
+            return api.github_release(tag)
+        item = json.loads(api.gh_api(f"repos/{api.REPO}/releases/{int(job['github_id'])}"))
+        if item.get("tag_name") != tag or item.get("id") != job["github_id"]:
+            raise ValueError("GitHub 草稿编号与此次 macOS 发行不同")
+        return item
+    release = recorded()
     if release is None:
-        api.run([gh,"release","create",tag,"--repo",api.REPO,"--verify-tag","--draft","--latest=false",
-                 "--title",f"WeekGlass {spec['version']} macOS","--notes-file",notes],timeout=80)
-        release = api.github_release(tag)
+        # A newly created draft may not be visible in the release list yet.
+        with tempfile.TemporaryDirectory(dir=spec["path"],prefix="macos-draft-") as tmp:
+            payload = Path(tmp)/"draft.json"
+            api.write_json(payload,dict(tag_name=tag,target_commitish=commit,name=f"WeekGlass {spec['version']} macOS",
+                                         body=notes.read_text(encoding="utf-8"),draft=True,prerelease=False,make_latest="false"))
+            release = json.loads(api.gh_api("--method","POST",f"repos/{api.REPO}/releases","--input",payload))
+        if release.get("tag_name") != tag or release.get("draft") is not True:
+            raise ValueError("GitHub 创建草稿后未返回这次 macOS 发行记录")
     names = {p.name for p,_ in files}
     if (not release or release["prerelease"] or any(a["name"] not in names for a in release["assets"])
             or (release.get("body") or "").replace("\r\n","\n").strip() != notes.read_text(encoding="utf-8").strip()
@@ -91,13 +103,13 @@ def github_assets(api, source, spec, files, notes, job):
         starter = [a for a in release["assets"] if a["name"] == asset.name and a["state"] == "starter" and a["size"] == 0]
         if release["draft"] and len(starter) == 1 and len([a for a in release["assets"] if a["name"] == asset.name]) == 1:
             api.gh_api("--method","DELETE",f"repos/{api.REPO}/releases/assets/{int(starter[0]['id'])}")
-            release = api.github_release(tag)
+            release = recorded()
             if not release or release["id"] != job["github_id"] or not release["draft"]:
                 raise ValueError("GitHub 草稿发生变化")
         if not api.verify_asset(release,asset,expected):
             if not release["draft"]: raise ValueError("GitHub 已公开发行缺少本次附件")
             api.run([gh,"release","upload",tag,asset,"--repo",api.REPO],timeout=900)
-    release = api.github_release(tag)
+    release = recorded()
     if set(a["name"] for a in release["assets"]) != names or not all(api.verify_asset(release,p,e) for p,e in files):
         raise ValueError("GitHub 发行附件与待发布的 macOS 安装包及差量不一致")
     return release
