@@ -1,10 +1,11 @@
-"""Stream one authorized, consistent calendar boundary as WeekGlass JSON."""
+"""Stream one authorized, consistent calendar boundary as WeekGlacier JSON."""
 from threading import BoundedSemaphore
 
 import anyio
 from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
 
+from .branding import EXPORT_FILENAME, EXPORT_FORMAT
 from .db import connect
 from .protocol import compact, cursor, stamp
 from .settings import settings
@@ -40,13 +41,13 @@ class _CalendarResponse(StreamingResponse):
                 _downloads.release()
 
 
-def download(select_boundary, *, transferred=None, filename='weekglass-calendar.json'):
+def download(select_boundary, *, transferred=None, filename=EXPORT_FILENAME):
     def fragments():
         with connect() as conn:
             conn.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
             account, created_at = select_boundary(conn)
             aid = account['account_id']
-            header = {'format': 'weekglass-json-v1', 'server_id': settings.server_id,
+            header = {'format': EXPORT_FORMAT, 'server_id': settings.server_id,
                       'account_id': str(aid), 'dataset_id': str(account['dataset_id']),
                       'boundary_cursor': cursor(account, account['commit_seq']), 'created_at': stamp(created_at)}
             prefix = compact(header)[:-1] + b',"records":['

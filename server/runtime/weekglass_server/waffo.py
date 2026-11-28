@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from .billing import WAFFO_LIVE_PROVIDER, WAFFO_TEST_PROVIDER, VerifiedEvent, live_order_product_id
+from .branding import env as brand_env
 from .protocol import now
 from .waffo_events import normalize_event
 
@@ -166,13 +167,13 @@ class WaffoTest(_Waffo):
 
     @classmethod
     def load(cls):
-        merchant = os.environ.get('WEEKGLASS_WAFFO_MERCHANT_ID')
-        store = os.environ.get('WEEKGLASS_WAFFO_STORE_ID')
-        product = os.environ.get('WEEKGLASS_WAFFO_PRODUCT_ID')
+        merchant = brand_env('WEEKGLACIER_WAFFO_MERCHANT_ID', 'WEEKGLASS_WAFFO_MERCHANT_ID')
+        store = brand_env('WEEKGLACIER_WAFFO_STORE_ID', 'WEEKGLASS_WAFFO_STORE_ID')
+        product = brand_env('WEEKGLACIER_WAFFO_PRODUCT_ID', 'WEEKGLASS_WAFFO_PRODUCT_ID')
         if not all(_identifier(value, prefix) for value, prefix in
                    ((merchant, 'MER'), (store, 'STO'), (product, 'PROD'))):
             raise BridgeError('configure_test_merchant_store_and_product')
-        path = Path(os.environ.get('WEEKGLASS_WAFFO_PRIVATE_KEY_FILE', ''))
+        path = Path(brand_env('WEEKGLACIER_WAFFO_PRIVATE_KEY_FILE', 'WEEKGLASS_WAFFO_PRIVATE_KEY_FILE', '') or '')
         if not path.is_absolute() or not path.is_file():
             raise BridgeError('test_key_file_missing')
         return cls(merchant, store, product, path)
@@ -207,7 +208,7 @@ class WaffoTest(_Waffo):
 
 @dataclass(frozen=True)
 class WaffoLive(_Waffo):
-    """Live-only WeekGlass CNY WeChat checkout; it never loads sandbox credentials."""
+    """Live-only WeekGlacier CNY WeChat checkout; it never loads sandbox credentials."""
 
     provider = WAFFO_LIVE_PROVIDER
     test_mode = False
@@ -215,17 +216,17 @@ class WaffoLive(_Waffo):
 
     @classmethod
     def load(cls):
-        merchant = os.environ.get('WEEKGLASS_WAFFO_LIVE_MERCHANT_ID')
-        store = os.environ.get('WEEKGLASS_WAFFO_LIVE_STORE_ID')
-        product = os.environ.get('WEEKGLASS_WAFFO_LIVE_PRODUCT_ID')
+        merchant = brand_env('WEEKGLACIER_WAFFO_LIVE_MERCHANT_ID', 'WEEKGLASS_WAFFO_LIVE_MERCHANT_ID')
+        store = brand_env('WEEKGLACIER_WAFFO_LIVE_STORE_ID', 'WEEKGLASS_WAFFO_LIVE_STORE_ID')
+        product = brand_env('WEEKGLACIER_WAFFO_LIVE_PRODUCT_ID', 'WEEKGLASS_WAFFO_LIVE_PRODUCT_ID')
         if not all(_live_identifier(value, prefix) for value, prefix in
                    ((merchant, 'MER'), (store, 'STO'), (product, 'PROD'))):
             raise BridgeError('configure_live_merchant_store_and_product')
-        annual_product = os.environ.get('WEEKGLASS_WAFFO_LIVE_ANNUAL_PRODUCT_ID') or None
+        annual_product = brand_env('WEEKGLACIER_WAFFO_LIVE_ANNUAL_PRODUCT_ID', 'WEEKGLASS_WAFFO_LIVE_ANNUAL_PRODUCT_ID') or None
         if annual_product and (not _live_identifier(annual_product, 'PROD') or annual_product == product):
             LOGGER.error('Invalid Waffo annual product ID; annual offer unavailable')
             annual_product = None
-        path = Path(os.environ.get('WEEKGLASS_WAFFO_LIVE_PRIVATE_KEY_FILE', ''))
+        path = Path(brand_env('WEEKGLACIER_WAFFO_LIVE_PRIVATE_KEY_FILE', 'WEEKGLASS_WAFFO_LIVE_PRIVATE_KEY_FILE', '') or '')
         try:
             if path.is_absolute() and path.is_file():
                 return cls(merchant, store, product, path, annual_product)

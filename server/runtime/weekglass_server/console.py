@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from . import account, auth, billing, calendar_export, console_pages as pages, console_sessions as sessions
+from .branding import BRAND_NAME
 from .db import connect
 from .entitlements import allow_sync, entitlement, export_claim, last_service_end
 from .protocol import now, problem
@@ -49,7 +50,7 @@ def _signin_form(request, action):
         if sessions.identity(conn, request):
             return _go(sessions.destination(request.query_params.get('next')))
     if action in ('register', 'email_register') and not settings.registration_enabled:
-        return pages.problem_page('暂未开放注册', '如已有 WeekGlass 账号，可以直接登录。', status=403,
+        return pages.problem_page('暂未开放注册', f'如已有 {BRAND_NAME} 账号，可以直接登录。', status=403,
                                   href='/account/login', button='返回登录')
     if action == 'email_reset_send' and not auth.mail_available():
         return _go('/account/recover')
@@ -147,7 +148,7 @@ def _write_identity(conn, request, csrf):
     auth.checked_origin(request)
     identity = sessions.identity(conn, request, lock=True)
     if not identity:
-        auth.fail(401, 'unauthenticated', '请先登录 WeekGlass 账号。')
+        auth.fail(401, 'unauthenticated', f'请先登录 {BRAND_NAME} 账号。')
     sessions.require_csrf(identity, csrf)
     return identity
 

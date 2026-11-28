@@ -45,7 +45,7 @@ def future(days=900):
 def test_overview_and_pages_require_owner_even_if_path_known(client, account, operator):
     aid, _, _ = operator
     public = TestClient(client.app, base_url=settings.public_origin, follow_redirects=False)
-    targets = {'': 'WeekGlass 管理后台', '/users': '云端用户', '/users/new': '创建账号',
+    targets = {'': 'WeekGlacier 管理后台', '/users': '云端用户', '/users/new': '创建账号',
                f'/users/{aid}': '服务权益', '/orders': '订单管理', '/audit': '管理审计', '/service': '运行状态'}
     try:
         assert public.get('/account/admin').headers['location'] == '/account/login?next=admin'

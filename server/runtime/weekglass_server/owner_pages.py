@@ -2,6 +2,7 @@
 from urllib.parse import urlencode
 
 from . import billing
+from .branding import BRAND_NAME
 from .console_pages import (_CN as CN, _ORDERS, _STATES, _feedback, _form, _heading, _password, _shell,
                             _status, amount, date, e)
 from .protocol import DEVICE_PLATFORM_LABELS, now, stamp
@@ -146,7 +147,7 @@ def _audit_rows(rows, *, detailed=False):
 
 
 def overview(profile, csrf, metrics, inbox, audit):
-    headline = _heading('运营概览', 'WeekGlass 管理后台', '从待处理的订单出发，或查看账号、服务和设备。')
+    headline = _heading('运营概览', f'{BRAND_NAME} 管理后台', '从待处理的订单出发，或查看账号、服务和设备。')
     indicators = (
         ('云端账号', metrics['accounts'], f'近 7 天新增 {metrics["new_accounts"]}', '/account/admin/users'),
         ('已开通同步', metrics['active'], '包含已购和赠送时段', '/account/admin/users?state=enabled&service=active'),
@@ -168,7 +169,7 @@ def overview(profile, csrf, metrics, inbox, audit):
     tasks = ''.join(tasks) or '<p class="empty-line">暂时没有待处理的订单。</p>'
     work = _section('订单待办', tasks + _button_link('/account/admin/orders', '查看订单'))
     log = _section('最近操作', _audit_rows(audit) + _button_link('/account/admin/audit', '打开审计'))
-    return _admin('overview', 'WeekGlass 管理后台', profile, csrf,
+    return _admin('overview', f'{BRAND_NAME} 管理后台', profile, csrf,
                   headline + f'<div class="owner-kpis">{cards}</div><div class="owner-grid">{work}{log}</div>')
 
 
@@ -187,7 +188,7 @@ def users(profile, csrf, rows, filters, more):
           <div class="owner-badges">{_status(label, "success" if row["enabled"] else "warning")}
           {_status(_STATES[row["service_status"]])}</div>{_button_link(uri,'管理')}</article>''')
     results = ''.join(people) or '<p class="empty-line">未找到匹配的账号。</p>'
-    return _admin('users', 'WeekGlass 云端用户', profile, csrf,
+    return _admin('users', f'{BRAND_NAME} 云端用户', profile, csrf,
         '<div class="owner-head">' + _heading('账号管理', '云端用户', '查找账号，管理赠送权益、登录和会话。')
         + _button_link('/account/admin/users/new', '创建账号', True) + '</div>'
         + f'<section class="sheet owner-section">{search}{results}{_pages(start, filters, more)}</section>')
@@ -212,7 +213,7 @@ def new_user(profile, csrf):
     fields = ('<label class="field">用户名<input name="username" required minlength="3" maxlength="80" '
               'spellcheck="false" autocapitalize="none"></label>')
     create = _action('/account/admin/users/new', csrf, 'create_account', '创建并生成恢复码', fields=fields, primary=True)
-    return _admin('users', '创建 WeekGlass 账号', profile, csrf,
+    return _admin('users', f'创建 {BRAND_NAME} 账号', profile, csrf,
         _short_link('/account/admin/users', '返回用户列表') + _heading('账号管理', '创建账号',
         '创建一个普通用户。把用户名和一次性恢复码交给本人，由本人设置密码。') + _section('账号资料', create))
 
@@ -321,7 +322,7 @@ def user(profile, identity, row, rights, claim, devices, browsers, usage, orders
                         data={'expected': recovery_state(row['credential_version'], row['recovery_generation'])}))
     else:
         permissions += '<p>' + _short_link('/account/security', '打开自己的安全设置') + '</p>'
-    return _admin('users', 'WeekGlass 用户详情', profile, csrf, base + _feedback(_NOTICES.get(notice)) +
+    return _admin('users', f'{BRAND_NAME} 用户详情', profile, csrf, base + _feedback(_NOTICES.get(notice)) +
         f'<div class="owner-grid">{account_section}{_section("服务权益", services)}</div>'
         f'<div class="owner-grid">{_section("应用设备", _devices(target, csrf, devices))}'
         f'{_section("网页登录", _browsers(target, csrf, browsers, identity["session_id"]))}</div>'
@@ -347,7 +348,7 @@ def orders(profile, csrf, rows, filters, more):
     target = '/account/admin/orders'
     body = _heading('付款与售后', '订单管理', '核对渠道结果，查看入账和退款记录。')
     search = _search(target, filters, '订单号、账号 ID 或邮箱', (('state', '订单状态', _ORDER_STATES),))
-    return _admin('orders', 'WeekGlass 订单管理', profile, csrf, body +
+    return _admin('orders', f'{BRAND_NAME} 订单管理', profile, csrf, body +
         f'<section class="sheet owner-section">{search}{_order_rows(rows, filters)}{_pages(target, filters, more)}</section>')
 
 
@@ -378,7 +379,7 @@ def order(profile, csrf, row, refunds, events, filters, may_check, notice):
                      for item in refunds) or '<p>没有退款记录。</p>'
     verified = ''.join(f'<p>{_EVENT_STATES.get(item["status"], "未知")} {item["number"]} 条</p>' for item in events)
     audit_link = _button_link(f'/account/admin/audit?scope=order&q={oid}', '查看订单审计')
-    return _admin('orders', 'WeekGlass 订单详情', profile, csrf, _short_link(path_back, '返回订单列表') +
+    return _admin('orders', f'{BRAND_NAME} 订单详情', profile, csrf, _short_link(path_back, '返回订单列表') +
         _heading('订单详情', str(row['period_seconds']//86400)+' 天云同步', '订单入账与已购时段') + _feedback(_NOTICES.get(notice)) +
         f'<div class="owner-grid">{_section("账本记录", data+changes)}{_section("退款及渠道事件", refund+verified+audit_link)}</div>')
 
@@ -387,8 +388,8 @@ def audit(profile, csrf, rows, filters, more):
     path = '/account/admin/audit'
     search = _search(path, filters, '账号、订单 ID 或操作理由',
         (('action', '操作', ACTIONS), ('scope', '对象', {'account': '账号', 'order': '订单'})))
-    body = _heading('操作记录', '管理审计', '按对象和操作追溯变更，查看处理理由与前后状态。')
-    return _admin('audit', 'WeekGlass 管理审计', profile, csrf, body +
+    body = _heading('操作记录', '管理审计', '按对象和操作回溯变更，查看处理理由与前后状态。')
+    return _admin('audit', f'{BRAND_NAME} 管理审计', profile, csrf, body +
         f'<div class="sheet owner-section">{search}{_audit_rows(rows, detailed=True)}{_pages(path, filters, more)}</div>')
 
 
@@ -406,6 +407,6 @@ def service(profile, csrf, version, settings, config, smtp, offers, inbox, last,
         ('最近核对', date(last, time=True)))) + live + _button_link('/account/admin/orders?state=in_flight', '查看待核对订单')
     ledger = ''.join(f'<div class="audit-row"><code>{e(row["migration_id"])}</code><time>{date(row["applied_at"],time=True)}</time></div>'
                      for row in migrations)
-    return _admin('service', 'WeekGlass 运行状态', profile, csrf, body +
+    return _admin('service', f'{BRAND_NAME} 运行状态', profile, csrf, body +
         f'<div class="owner-grid">{_section("账号与数据库", availability)}{_section("收款与核对", payment)}</div>'
         + _section('最近应用的数据库迁移', ledger))

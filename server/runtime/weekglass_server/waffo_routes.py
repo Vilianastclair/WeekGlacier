@@ -8,6 +8,7 @@ from starlette.concurrency import run_in_threadpool
 from . import billing, email_delivery, waffo_runtime
 from .auth_styles import AUTH_STYLE
 from .billing_routes import _checkout_access, _page
+from .branding import BRAND_NAME
 from .db import connect
 from .protocol import now, problem
 from .settings import request_origin
@@ -37,7 +38,7 @@ const test = refresh?.dataset.test === 'yes';
 const portal = refresh?.dataset.portal === 'yes';
 const messages = {
   paid: test ? '测试付款已确认，本地测试账号已开通云同步。' :
-    `付款已确认。${refresh.dataset.periodDays} 天云同步已到账。${portal ? '请返回账号控制台查看。' : '可以关闭此页并返回 WeekGlass。'}`,
+    `付款已确认。${refresh.dataset.periodDays} 天云同步已到账。${portal ? '请返回账号控制台查看。' : '可以关闭此页并返回 WeekGlacier。'}`,
   refunded: '退款已确认，对应的云同步权益已撤销。',
   refund_pending: '退款待确认。',
   closed: '此订单已关闭，未开通新的云同步时段。',
@@ -130,16 +131,16 @@ def order_page(order, config, returned=False, *, verify_email=False, portal=Fals
                f' data-period-days="{days}" data-portal="{"yes" if portal else "no"}"{hidden}>'
                f'{refresh_label}</button>') if should_refresh else ''
     if is_test:
-        title = 'WeekGlass 测试订单'
+        title = f'{BRAND_NAME} 测试订单'
         message = {'pending': '测试订单，不会扣款。', 'submitting': '收银会话正在核对。',
                    'processing': '付款后回到这里核对结果。', 'paid': '测试付款已确认。',
                    'refunded': '测试退款已确认。', 'refund_pending': '测试退款待确认。',
                    'closed': '测试订单已关闭。', 'failed': '测试订单未付款。'}[status]
     else:
         amount = order['amount_minor']
-        title = 'WeekGlass 云同步'
+        title = f'{BRAND_NAME} 云同步'
         paid_message = (f'付款已确认。{days} 天云同步已到账。' +
-                        ('请返回账号控制台查看。' if portal else '可以关闭此页并返回 WeekGlass。'))
+                        ('请返回账号控制台查看。' if portal else f'可以关闭此页并返回 {BRAND_NAME}。'))
         message = {'pending': f'¥{amount // 100}.{amount % 100:02} / {days} 天。单次购买，不会自动续费。'
                               if may_pay else '暂未开放购买。此订单未付款。',
                    'submitting': '收银台正在准备，稍后可查看付款结果。',

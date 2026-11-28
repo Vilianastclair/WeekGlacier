@@ -25,6 +25,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from starlette.concurrency import run_in_threadpool
 
 from . import email_delivery
+from .branding import ACCEPTED_OAUTH_CLIENT_IDS, BRAND_NAME, DEFAULT_DEVICE_NAME, PENDING_LOGIN_SALT_PREFIX
 from .db import connect
 from .settings import settings, request_origin
 from .protocol import DEVICE_PLATFORM_LABELS, body as validated_body
@@ -109,14 +110,14 @@ def pending_login_key(email, password):
         return None
     # Persistent parameters deliberately do not depend on the rotating HMAC
     # secret or on future changes to the general password hasher.
-    salt = hashlib.sha256(f'weekglass-pending-login-v1\0{settings.server_id}\0{email}'.encode('ascii')).digest()[:16]
+    salt = hashlib.sha256(f'{PENDING_LOGIN_SALT_PREFIX}\0{settings.server_id}\0{email}'.encode('ascii')).digest()[:16]
     with _password_slots:
         return hash_secret_raw(password.encode('utf-8'), salt, time_cost=3,
                                memory_cost=32768, parallelism=1, hash_len=32, type=Type.ID, version=19).hex()
 
 
 def init_schema(conn):
-    conn.execute('''
+    conn.execute(f'''
     CREATE TABLE IF NOT EXISTS auth_accounts (
       account_id uuid PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,
       username text UNIQUE NOT NULL,
@@ -126,7 +127,7 @@ def init_schema(conn):
     CREATE TABLE IF NOT EXISTS devices (
       account_id uuid NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,
       device_id uuid NOT NULL,
-      display_name text NOT NULL DEFAULT 'WeekGlass',
+      display_name text NOT NULL DEFAULT '{DEFAULT_DEVICE_NAME}',
       platform text NOT NULL DEFAULT 'windows',
       app_version text NOT NULL DEFAULT '',
       last_seen_at timestamptz NOT NULL DEFAULT now(),
@@ -258,7 +259,7 @@ def checked_origin(request: Request):
     # Require exact same-origin browser submission on an explicitly allowed
     # endpoint. An alternate origin is not a cross-origin CSRF exception.
     if request.headers.getlist('origin') != [request_origin(request)]:
-        fail(403, 'invalid_origin', '请从 WeekGlass 授权页面提交。')
+        fail(403, 'invalid_origin', f'请从 {BRAND_NAME} 授权页面提交。')
 
 
 def email_signup_uses_address():
@@ -385,7 +386,7 @@ def authorize(request: Request):
                 'code_challenge_method', 'state', 'device_id'}
     if set(q) != required or any(len(q.getlist(k)) != 1 for k in q):
         fail(400, 'invalid_request', '授权参数不完整。')
-    if q['response_type'] != 'code' or q['client_id'] != 'weekglass-native' or q['code_challenge_method'] != 'S256':
+    if q['response_type'] != 'code' or q['client_id'] not in ACCEPTED_OAUTH_CLIENT_IDS or q['code_challenge_method'] != 'S256':
         fail(400, 'invalid_request', '不支持此授权方式。')
     redirect = checked_redirect(q['redirect_uri'])
     if not _challenge_pattern.fullmatch(q['code_challenge']) or not 32 <= len(q['state']) <= 512:
@@ -587,7 +588,7 @@ async def token(request: Request):
 
 def _token(request, form):
     rate_limit(request, 'token', 60)
-    if form.get('client_id') != 'weekglass-native':
+    if form.get('client_id') not in ACCEPTED_OAUTH_CLIENT_IDS:
         fail(400, 'invalid_grant', '授权无效，请重新登录。')
     device_id = valid_uuid(form.get('device_id'))
     if form.get('grant_type') == 'authorization_code':

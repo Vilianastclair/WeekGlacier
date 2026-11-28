@@ -4,6 +4,7 @@ from pathlib import Path
 from threading import BoundedSemaphore
 import psycopg
 from psycopg.rows import dict_row
+from .branding import LEGACY_DB_NAME, LEGACY_DB_USER, env, require_env
 from .migrations import (migrate_billing, migrate_billing_plan_periods, migrate_operator_order_checks,
                          migrate_provider_checkout, migrate_provider_reconcile, migrate_sleep_schedule)
 from .settings import settings
@@ -21,9 +22,14 @@ def connect():
         if settings.database_url:
             conn = psycopg.connect(settings.database_url, **kwargs)
         else:
-            conn = psycopg.connect(host=os.environ.get('DB_HOST', 'db'), port=int(os.environ.get('DB_PORT', '5432')),
-                dbname=os.environ.get('DB_NAME', 'weekglass'), user=os.environ.get('DB_USER', 'weekglass'),
-                password=Path(os.environ['DB_PASSWORD_FILE']).read_text().strip(), **kwargs)
+            conn = psycopg.connect(
+                host=env('WEEKGLACIER_DB_HOST', 'DB_HOST', 'db'),
+                port=int(env('WEEKGLACIER_DB_PORT', 'DB_PORT', '5432')),
+                dbname=env('WEEKGLACIER_DB_NAME', 'DB_NAME', LEGACY_DB_NAME),
+                user=env('WEEKGLACIER_DB_USER', 'DB_USER', LEGACY_DB_USER),
+                password=Path(require_env('WEEKGLACIER_DB_PASSWORD_FILE', 'DB_PASSWORD_FILE')).read_text().strip(),
+                **kwargs,
+            )
         with conn:
             yield conn
     finally:

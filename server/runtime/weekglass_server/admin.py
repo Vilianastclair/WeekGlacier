@@ -23,7 +23,7 @@ def main():
     grant = commands.add_parser('grant')
     grant.add_argument('account_id', type=UUID)
     grant.add_argument('--days', type=int, required=True)
-    owner = commands.add_parser('set-owner', help='Appoint an existing WeekGlass account as console owner')
+    owner = commands.add_parser('set-owner', help='Appoint an existing WeekGlacier account as console owner')
     owner.add_argument('account_id', type=UUID)
     commands.add_parser('clear-owner', help='Remove console owner access')
     commands.add_parser('init-db')
@@ -62,7 +62,7 @@ def main():
                 result = args.account_id
                 credentials = auth.locked_credentials(conn, result)
                 if not credentials or not credentials['enabled']:
-                    parser.error('An enabled WeekGlass account is required')
+                    parser.error('An enabled WeekGlacier account is required')
                 conn.execute('''INSERT INTO web_owner(account_id) VALUES (%s) ON CONFLICT (singleton)
                   DO UPDATE SET account_id=excluded.account_id''', (result,))
         print(json.dumps({'account_id': str(result) if result else None}))

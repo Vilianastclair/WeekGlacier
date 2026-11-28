@@ -1,9 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "WeekGlass Sync API v1",
+    "title": "WeekGlacier Sync API v1",
     "version": "1.0.0-draft",
-    "description": "WeekGlass authentication, account lifecycle and calendar synchronization. Hosted calendar access requires active service coverage; self-hosted synchronization is free. Where configured, official hosted plans use one-time WeChat payment through Waffo."
+    "description": "WeekGlacier authentication, account lifecycle and calendar synchronization. Hosted calendar access requires active service coverage; self-hosted synchronization is free. Where configured, official hosted plans use one-time WeChat payment through Waffo."
   },
   "servers": [
     {
@@ -223,6 +223,7 @@
             "schema": {
               "type": "string",
               "enum": [
+                "weekglacier-native",
                 "weekglass-native"
               ]
             },
@@ -4205,6 +4206,7 @@
           "return_uri": {
             "type": "string",
             "enum": [
+              "weekglacier://billing-return",
               "weekglass://billing-return"
             ]
           }
@@ -4275,6 +4277,7 @@
               "client_id": {
                 "type": "string",
                 "enum": [
+                  "weekglacier-native",
                   "weekglass-native"
                 ]
               },
@@ -4320,6 +4323,7 @@
               "client_id": {
                 "type": "string",
                 "enum": [
+                  "weekglacier-native",
                   "weekglass-native"
                 ]
               },
@@ -4491,7 +4495,7 @@
           },
           "username": {
             "type": "string",
-            "description": "The original WeekGlass username, or the backup username while a new email account is unverified, or the currently verified email."
+            "description": "The original WeekGlacier username, or the backup username while a new email account is unverified, or the currently verified email."
           },
           "verified_email": {
             "type": "string",

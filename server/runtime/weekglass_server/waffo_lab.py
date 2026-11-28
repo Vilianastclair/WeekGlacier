@@ -56,7 +56,7 @@ def new_order_link(config):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='WeekGlass local Waffo Test checkout')
+    parser = argparse.ArgumentParser(description='WeekGlacier local Waffo Test checkout')
     parser.add_argument('action', choices=('check', 'serve', 'new-order-link'))
     args = parser.parse_args()
     try:

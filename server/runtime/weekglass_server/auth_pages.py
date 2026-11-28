@@ -4,6 +4,7 @@ import base64
 import hashlib
 
 from .auth_styles import AUTH_BRAND, AUTH_STYLE, PORTAL_AUTH_STYLE
+from .branding import BRAND_NAME, CLOUD_LABEL
 from .web_theme import theme_head, theme_toggle
 
 
@@ -67,7 +68,7 @@ FORM_SCRIPT = PASSWORD_SCRIPT + r"""
       var status=form.querySelector('[data-submit-status]');
       status.hidden=false;status.textContent='正在安全提交，请稍候。';
       timer=window.setTimeout(function(){
-        status.textContent='服务器仍未返回结果，请勿重复提交。如果长时间没有响应，请回到 WeekGlass 重新连接。';
+        status.textContent='服务器仍未返回结果，请勿重复提交。如果长时间没有响应，请回到 WeekGlacier 重新连接。';
       },15000);
     });
   });
@@ -88,11 +89,11 @@ HANDOFF_SCRIPT = r"""(function(){
     if(target.protocol!=='http:'||target.hostname!=='127.0.0.1'||Number(target.port)<1024||Number(target.port)>65535||target.pathname!=='/oauth/callback'||target.username||target.password||target.hash||keys.length!==2+signup.length||signup.length>1||(signup.length&&signup[0]!=='1')||target.searchParams.getAll('code').length!==1||target.searchParams.getAll('state').length!==1||!/^[-_A-Za-z0-9]{43}$/.test(target.searchParams.get('code')||'')||!target.searchParams.get('state')){throw new Error('invalid callback');}
   }catch(error){
     link.removeAttribute('href');link.setAttribute('aria-disabled','true');
-    status.textContent='连接地址无效，请回到 WeekGlass 重新连接。';return;
+    status.textContent='连接地址无效，请回到 WeekGlacier 重新连接。';return;
   }
   var timer=window.setTimeout(function(){
     try{window.location.replace(target.href);}
-    catch(error){status.textContent='浏览器未能自动返回，请点击下方按钮，或回到 WeekGlass 重新连接。';}
+    catch(error){status.textContent='浏览器未能自动返回，请点击下方按钮，或回到 WeekGlacier 重新连接。';}
   },350);
   link.addEventListener('click',function(){window.clearTimeout(timer);});
 })();"""
@@ -130,7 +131,7 @@ def _form(csrf, action, fields, button, *, secondary=False, resend_after=0, port
 
 
 def _username(prefix, *, or_email=False):
-    label = 'WeekGlass 账号或邮箱' if or_email else 'WeekGlass 账号'
+    label = f'{BRAND_NAME} 账号或邮箱' if or_email else f'{BRAND_NAME} 账号'
     return (f'<label for="{prefix}-username">{label}</label><input id="{prefix}-username" '
             f'name="username" autocomplete="section-weekglass username" required minlength="3" maxlength="{254 if or_email else 80}" '
             'spellcheck="false" autocapitalize="none">')
@@ -302,7 +303,7 @@ def _portal_entry(csrf, action, *, registration, email_enabled, email_signup_ena
         return ('<p class="portal-intro">请输入已验证的邮箱。收到验证码后，可设置新密码。</p>' + feedback
                 + _form(csrf, 'email_reset_send', _email('reset'), '发送验证码', portal=True)
                 + '<div class="portal-links"><a href="/account/recover">使用恢复码</a></div>' + back)
-    return ('<p class="portal-intro">使用 WeekGlass 账号或注册邮箱登录。未验证的邮箱也可用密码登录。</p>' + feedback
+    return (f'<p class="portal-intro">使用 {BRAND_NAME} 账号或注册邮箱登录。未验证的邮箱也可用密码登录。</p>' + feedback
             + _form(csrf, 'login', _username('login', or_email=True) + _password('login'), '登录', portal=True)
             + '<div class="portal-links"><a href="/account/recover">忘记密码</a>'
             + ('<a href="/account/register">创建账号</a>' if registration else '') + '</div>')
@@ -397,8 +398,8 @@ def _management_step(csrf, action, pending_email, email_paid, email_enabled, fee
     return f'<p>{advice}</p>' + feedback + form + '<div class="step-controls">' + secondary + '</div>' + backup
 
 
-_AUTH_ART = '''<aside class="auth-art" aria-hidden="true">
-  <div class="art-caption"><span class="art-dot"></span> WEEKGLASS CLOUD</div>
+_AUTH_ART = f'''<aside class="auth-art" aria-hidden="true">
+  <div class="art-caption"><span class="art-dot"></span> {CLOUD_LABEL}</div>
   <div class="art-calendar">
     <div class="art-grid"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <i class="art-event event-one"></i><i class="art-event event-two"></i>
@@ -418,7 +419,7 @@ def page(csrf, message='', *, action='login', registration=True, recovery_key=No
     step = active and email_enabled and action in _STEP_TITLES
     management = active and action in ('email_manage_unverified', 'email_manage_unavailable')
     if handoff_url:
-        title = '返回 WeekGlass'
+        title = f'返回 {BRAND_NAME}'
     elif step:
         title = _STEP_TITLES[action]
     elif management:
@@ -429,9 +430,9 @@ def page(csrf, message='', *, action='login', registration=True, recovery_key=No
         title = '验证或更换邮箱'
     elif portal:
         title = ('保存恢复码' if recovery_key else '找回密码' if action in ('recover', 'email_reset_send') else
-                 '创建 WeekGlass 账号' if action in ('register', 'email_register') and registration else '登录 WeekGlass')
+                 f'创建 {BRAND_NAME} 账号' if action in ('register', 'email_register') and registration else f'登录 {BRAND_NAME}')
     else:
-        title = '连接 WeekGlass'
+        title = f'连接 {BRAND_NAME}'
     panel_head = ('<div class="auth-header">' + AUTH_BRAND + theme_toggle() + '</div>'
                   + ('<p class="auth-eyebrow">账号控制台</p>' if portal else '') + '<h1>' + title + '</h1>')
     main_open = ('<main class="auth-stage">' + _AUTH_ART + '<section class="panel auth-panel">' if portal else
@@ -442,21 +443,21 @@ def page(csrf, message='', *, action='login', registration=True, recovery_key=No
             + '</style></head><body' + (' class="portal-auth"' if portal else '') + '>' + main_open + panel_head)
     if handoff_url:
         content = ('<p class="handoff-success">账号验证通过。</p>'
-                   '<p id="handoff-status" role="status" aria-live="polite">正在返回 WeekGlass 完成设备连接…</p>'
+                   f'<p id="handoff-status" role="status" aria-live="polite">正在返回 {BRAND_NAME} 完成设备连接…</p>'
                    f'<a id="handoff-link" class="action-link" href="{_escape(handoff_url)}" '
-                   'rel="noreferrer" referrerpolicy="no-referrer">返回 WeekGlass</a>'
-                   '<p class="fine">如果没有自动返回，请点击上方按钮。请保持 WeekGlass 打开，并以应用中的连接结果为准。</p>'
-                   '<p class="fine">此链接只用于本次连接，一分钟内有效。若应用已经停止等待，请回到 WeekGlass 重新发起连接。</p>'
-                   '<noscript><p class="message">浏览器未启用 JavaScript，请点击“返回 WeekGlass”继续。</p></noscript>')
+                   f'rel="noreferrer" referrerpolicy="no-referrer">返回 {BRAND_NAME}</a>'
+                   f'<p class="fine">如果没有自动返回，请点击上方按钮。请保持 {BRAND_NAME} 打开，并以应用中的连接结果为准。</p>'
+                   f'<p class="fine">此链接只用于本次连接，一分钟内有效。若应用已经停止等待，请回到 {BRAND_NAME} 重新发起连接。</p>'
+                   f'<noscript><p class="message">浏览器未启用 JavaScript，请点击“返回 {BRAND_NAME}”继续。</p></noscript>')
     elif error_message:
         content = (f'<p class="message" role="alert">{_escape(error_message)}</p>'
                    + ('<a class="action-link" href="/account">返回账号控制台</a>' if portal else
-                      '<p>请关闭此页，回到 WeekGlass 重新连接。不会自动重新提交密码。</p>'))
+                      f'<p>请关闭此页，回到 {BRAND_NAME} 重新连接。不会自动重新提交密码。</p>'))
     elif expired:
         content = ('<p class="message" role="alert">授权页面已失效。</p>'
                    '<p>此页面可能已过期、已完成授权，或浏览器中的连接信息已变更。</p>'
                    + ('<a class="action-link" href="/account">返回账号控制台</a>' if portal else
-                      '<p>请关闭此页，回到 WeekGlass 点击重新连接，然后在新打开的页面登录。</p>'))
+                      f'<p>请关闭此页，回到 {BRAND_NAME} 点击重新连接，然后在新打开的页面登录。</p>'))
     elif recovery_key:
         content = ('<p>请先保存你的账号恢复码。</p><p>忘记密码时，可用它重设密码。'
                    '恢复码只显示这一次，请保存在密码管理器或其他安全位置。</p>'
@@ -472,7 +473,7 @@ def page(csrf, message='', *, action='login', registration=True, recovery_key=No
                                    backup_username=backup_username, portal=portal)
     elif management_done:
         content = _feedback(message, notice) + ('<a class="action-link" href="/account/security">返回安全设置</a>' if portal else
-                                                '<p>回到 WeekGlass，在账号设置中查看邮箱验证结果。</p>')
+                                                f'<p>回到 {BRAND_NAME}，在账号设置中查看邮箱验证结果。</p>')
     elif management_only:
         content = ('<p>请先确认身份。付款确认后，即可验证当前邮箱或更换邮箱。</p>' + _feedback(message, notice)
                    + _form(csrf, 'email_manage_begin', _management_fields(portal_bound=portal_bound), '确认身份', portal=portal)
@@ -480,10 +481,10 @@ def page(csrf, message='', *, action='login', registration=True, recovery_key=No
     elif portal:
         content = (_portal_entry(csrf, action, registration=registration, email_enabled=email_enabled,
                                  email_signup_enabled=email_signup_enabled, message=message, notice=notice)
-                   + '<p class="connection-note">使用独立的 WeekGlass 账号，与 Viliana 主站及学校账号分开。</p>')
+                   + f'<p class="connection-note">使用独立的 {BRAND_NAME} 账号，与 Viliana 主站及学校账号分开。</p>')
     else:
         email_password = email_signup_enabled or email_login_enabled or email_enabled
-        content = ('<p class="scope">使用独立的 WeekGlass 账号，与主网站及学校账号分开。</p>'
+        content = (f'<p class="scope">使用独立的 {BRAND_NAME} 账号，与主网站及学校账号分开。</p>'
                    + _entry_views(csrf, action, registration, email_enabled, email_password,
                                   email_signup_enabled, email_manage_enabled, message, notice)
                    + '<p class="connection-note">仅连接你发起授权的设备。</p>')

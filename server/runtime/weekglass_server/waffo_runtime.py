@@ -9,6 +9,7 @@ import psycopg
 from starlette.concurrency import run_in_threadpool
 
 from . import billing
+from .branding import env
 from .db import connect
 from .migrations import migrate_operator_order_checks, migrate_provider_checkout, migrate_provider_reconcile
 from .protocol import now
@@ -22,7 +23,7 @@ _POLL_SECONDS = 15
 
 
 def configured():
-    if not (os.environ.get('WEEKGLASS_WAFFO_LIVE_ACCEPT_EVENTS') == 'true'
+    if not (env('WEEKGLACIER_WAFFO_LIVE_ACCEPT_EVENTS', 'WEEKGLASS_WAFFO_LIVE_ACCEPT_EVENTS') == 'true'
             and settings.mode == 'hosted' and settings.public_origin == billing.OFFICIAL_ORIGIN):
         return None
 
@@ -34,16 +35,16 @@ def configured():
         LOGGER.error('Waffo live event intake unavailable: check the live credential configuration')
         return None
 
-    enabled = os.environ.get('WEEKGLASS_WAFFO_LIVE_ENABLED') == 'true'
+    enabled = env('WEEKGLACIER_WAFFO_LIVE_ENABLED', 'WEEKGLASS_WAFFO_LIVE_ENABLED') == 'true'
     pilot = None
     try:
-        pilot_value = os.environ.get('WEEKGLASS_WAFFO_LIVE_ACCOUNT_ID')
+        pilot_value = env('WEEKGLACIER_WAFFO_LIVE_ACCOUNT_ID', 'WEEKGLASS_WAFFO_LIVE_ACCOUNT_ID')
         pilot = UUID(pilot_value) if pilot_value else None
     except ValueError:
         enabled = False
         LOGGER.error('Waffo live checkout disabled: invalid pilot account ID')
 
-    annual_enabled = os.environ.get('WEEKGLASS_WAFFO_LIVE_ANNUAL_ENABLED') == 'true'
+    annual_enabled = env('WEEKGLACIER_WAFFO_LIVE_ANNUAL_ENABLED', 'WEEKGLASS_WAFFO_LIVE_ANNUAL_ENABLED') == 'true'
     monthly = billing.BillingPlan(billing.MONTHLY_PLAN_ID, billing.MONTHLY_TERMS, MONTHLY_PRICE_MINOR,
                                   provider_product_id=adapter.product_id,
                                   checkout_enabled=enabled and _verified_offer(adapter, adapter.product_id, MONTHLY_PRICE_MINOR))

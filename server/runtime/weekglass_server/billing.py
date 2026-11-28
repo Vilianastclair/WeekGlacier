@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 from psycopg.errors import UniqueViolation
 from psycopg.types.json import Jsonb
 
+from .branding import env
 from .db import connect
 from .entitlements import coverage
 from .protocol import now, problem, stamp
@@ -69,7 +70,7 @@ class BillingPlan:
         if (type(self.amount_minor) is not int or not 0 < self.amount_minor <= 2147483647
                 or self.currency != 'CNY' or self.period_seconds not in (PERIOD_SECONDS, ANNUAL_PERIOD_SECONDS)
                 or not 1 <= len(self.plan_id) <= 64 or not 1 <= len(self.terms_version) <= 64):
-            raise ValueError('Invalid WeekGlass billing plan')
+            raise ValueError('Invalid WeekGlacier billing plan')
 
 
 @dataclass(frozen=True)
@@ -87,7 +88,7 @@ class BillingConfig:
         if (not self.plans or len({plan.plan_id for plan in self.plans}) != len(self.plans)
                 or not all(self.scope) or (self.auto_renew_enabled and not self.template_id)
                 or (not live and (len(self.plans) != 1 or self.plans[0].period_seconds != PERIOD_SECONDS))):
-            raise ValueError('Invalid WeekGlass billing configuration')
+            raise ValueError('Invalid WeekGlacier billing configuration')
         if ((self.adapter.provider == WAFFO_TEST_PROVIDER) != (self.sandbox_origin is not None)
                 or (self.sandbox_origin and (self.auto_renew_enabled or not sandbox_database(self.sandbox_origin)))):
             raise ValueError('Waffo test checkout requires an isolated loopback test database')
@@ -113,8 +114,8 @@ def sandbox_database(origin):
     parsed = urlsplit(origin)
     return (settings.mode == 'hosted' and settings.public_origin == origin and not settings.alternate_origins
             and parsed.hostname == '127.0.0.1' and parsed.scheme == 'http' and parsed.port is not None
-            and not settings.database_url and os.environ.get('DB_HOST') == '127.0.0.1'
-            and os.environ.get('DB_NAME', '').endswith('_test'))
+            and not settings.database_url and env('WEEKGLACIER_DB_HOST', 'DB_HOST') == '127.0.0.1'
+            and (env('WEEKGLACIER_DB_NAME', 'DB_NAME', '') or '').endswith('_test'))
 
 
 def billing_capabilities(config):

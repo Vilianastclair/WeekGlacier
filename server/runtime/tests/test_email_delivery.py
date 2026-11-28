@@ -31,11 +31,12 @@ def test_implicit_tls_sends_only_weekglass_code(monkeypatch, smtp_settings):
     assert context.check_hostname and context.verify_mode == ssl.CERT_REQUIRED
     connection.login.assert_called_once_with("mailer@example.test", "test-only-password")
     message = connection.send_message.call_args.args[0]
-    assert message["From"].addresses[0].display_name == "WeekGlass"
+    assert message["From"].addresses[0].display_name == "WeekGlacier"
     assert message["From"].addresses[0].addr_spec == "delivery@example.test"
     assert message["To"].addresses[0].addr_spec == "reader@example.test"
-    assert message["Subject"] == "WeekGlass 邮箱验证码"
+    assert message["Subject"] == "WeekGlacier 邮箱验证码"
     assert "482901" in message.get_content()
+    assert "WeekGlacier" in message.get_content()
 
 
 def test_signup_is_not_a_delivery_purpose(monkeypatch, smtp_settings):

@@ -4,6 +4,8 @@ from pathlib import Path
 from urllib.parse import urlparse
 from uuid import UUID
 
+from .branding import env, require_env
+
 
 @dataclass
 class Settings:
@@ -33,11 +35,11 @@ def validated_origin(value):
 
 
 def load():
-    origin = validated_origin(os.environ.get('WEEKGLASS_PUBLIC_ORIGIN', 'http://127.0.0.1:18081'))
+    origin = validated_origin(env('WEEKGLACIER_PUBLIC_ORIGIN', 'WEEKGLASS_PUBLIC_ORIGIN', 'http://127.0.0.1:18081'))
     alternates = tuple(dict.fromkeys(validated_origin(value) for value in
-                       os.environ.get('WEEKGLASS_ALTERNATE_ORIGINS', '').split(',') if value.strip()))
-    server_id = str(UUID(os.environ['WEEKGLASS_SERVER_ID']))
-    mode = os.environ.get('WEEKGLASS_MODE', 'self_hosted')
+                       (env('WEEKGLACIER_ALTERNATE_ORIGINS', 'WEEKGLASS_ALTERNATE_ORIGINS', '') or '').split(',') if value.strip()))
+    server_id = str(UUID(require_env('WEEKGLACIER_SERVER_ID', 'WEEKGLASS_SERVER_ID')))
+    mode = env('WEEKGLACIER_MODE', 'WEEKGLASS_MODE', 'self_hosted')
     if mode not in ('hosted', 'self_hosted'):
         raise RuntimeError('Invalid service mode')
     key = Path(os.environ['AUTH_SIGNING_KEY_FILE']).read_bytes().strip()
@@ -45,8 +47,8 @@ def load():
         raise RuntimeError('Signing secret must contain at least 32 bytes')
     return Settings(os.environ.get('DATABASE_URL', ''), origin, server_id, mode, key,
                     alternate_origins=alternates,
-                    registration_enabled=os.environ.get('WEEKGLASS_REGISTRATION_ENABLED', 'true').lower() == 'true',
-                    email_signup_enabled=os.environ.get('WEEKGLASS_EMAIL_SIGNUP_ENABLED', 'false').lower() == 'true')
+                    registration_enabled=(env('WEEKGLACIER_REGISTRATION_ENABLED', 'WEEKGLASS_REGISTRATION_ENABLED', 'true') or '').lower() == 'true',
+                    email_signup_enabled=(env('WEEKGLACIER_EMAIL_SIGNUP_ENABLED', 'WEEKGLASS_EMAIL_SIGNUP_ENABLED', 'false') or '').lower() == 'true')
 
 
 def request_origin(request):

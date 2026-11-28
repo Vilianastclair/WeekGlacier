@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.gzip import GZipMiddleware
 from uuid import uuid4
 from . import account, auth, billing_routes, console, db, owner, sync, waffo_routes, waffo_runtime
+from .branding import SERVICE_TITLE
 from .settings import settings
 
 
@@ -32,7 +33,7 @@ async def lifespan(app):
         app.state.billing = None
 
 
-app = FastAPI(title='WeekGlass sync service', version='0.1.1', lifespan=lifespan,
+app = FastAPI(title=SERVICE_TITLE, version='0.1.1', lifespan=lifespan,
               docs_url=None, redoc_url=None, openapi_url=None)
 app.state.settings = settings
 # Checkout stays off until the approved live catalog and configuration are verified.
