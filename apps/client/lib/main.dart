@@ -19,10 +19,16 @@ import 'features/mobile/mobile_planner_screen.dart';
 import 'features/updates/startup_update_prompt.dart';
 import 'features/updates/update_service.dart';
 
-Future<void> main(List<String> args) async {
+Future<void> main(List<String> args) => runWeekGlass(args);
+
+Future<void> runWeekGlass(
+  List<String> args, {
+  Future<AppServices> Function()? createServices,
+  Widget Function(Widget)? wrapApp,
+}) async {
+  WidgetsFlutterBinding.ensureInitialized();
   UpdateService.launchArguments = args;
   final updater = UpdateService.instance;
-  WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks([
       'WakeUp CourseAdapter',
@@ -59,37 +65,39 @@ Future<void> main(List<String> args) async {
     await windowManager.waitUntilReadyToShow(options);
   }
 
-  final services = await AppServices.create();
+  final services = await (createServices?.call() ?? AppServices.create());
   final controller = PlannerController(
     repository: services.eventRepository,
     timeZoneId: services.timeZoneId,
     cloud: services.cloud,
   );
   await controller.initialize();
-  services.cloud.refreshPlanner = controller.reloadAfterSync;
-  services.cloud.refreshSleepSchedule = controller.reloadSleepSchedule;
+  final cloud = services.cloud;
+  cloud?.refreshPlanner = controller.reloadAfterSync;
+  cloud?.refreshSleepSchedule = controller.reloadSleepSchedule;
   updater.beforeInstall = () async {
     await controller.waitForPendingWrites();
-    await services.cloud.quiesce();
+    await cloud?.quiesce();
     await controller.waitForPendingWrites();
     await services.eventRepository.close();
   };
-  updater.afterInstallFailure = services.cloud.resume;
+  updater.afterInstallFailure = cloud?.resume;
   updater.beforeAndroidInstall = controller.waitForPendingWrites;
-  if (Platform.isWindows) {
-    await WindowsReminders(
+  if (Platform.isWindows || Platform.isMacOS) {
+    await DesktopReminders(
       controller,
-      onAppOpen: updater.checkOnWindowsReopen,
-    ).start();
+      onAppOpen: Platform.isWindows ? updater.checkOnWindowsReopen : null,
+    ).start(signalReady: Platform.isMacOS);
   }
 
-  runApp(WeekGlassApp(controller: controller, updater: updater));
+  final app = WeekGlassApp(controller: controller, updater: updater);
+  runApp(wrapApp?.call(app) ?? app);
   WidgetsBinding.instance.addPostFrameCallback((_) {
-    unawaited(UpdateService.completePendingUpdateBoot());
-    unawaited(services.cloud.initialize());
-    // The local services and first planner frame are ready. Update metadata and
-    // cloud recovery both run in the background.
-    unawaited(updater.checkOnStartup());
+    if (updater.supportsUpdates) {
+      unawaited(UpdateService.completePendingUpdateBoot());
+      unawaited(updater.checkOnStartup());
+    }
+    unawaited(cloud?.initialize());
   });
 }
 
@@ -104,7 +112,8 @@ class WeekGlassApp extends StatelessWidget {
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) {
-        Widget planner = Platform.isAndroid
+        final mobile = Platform.isIOS || Platform.isAndroid;
+        Widget planner = mobile
             ? MobilePlannerScreen(controller: controller)
             : PlannerScreen(controller: controller);
         if (Platform.isWindows) {
@@ -126,7 +135,7 @@ class WeekGlassApp extends StatelessWidget {
             child: LiquidGlassScope(
               strength: controller.glassStrength,
               motion: controller.glassMotion,
-              mobile: Platform.isAndroid,
+              mobile: mobile,
               child: child!,
             ),
           ),

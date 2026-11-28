@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_bg_moonstone">#E9EFF7</color>
+    <color name="ic_launcher_bg_amethyst">#EEE7F5</color>
+    <color name="ic_launcher_bg_rose_quartz">#F5E7EC</color>
+    <color name="ic_launcher_bg_champagne">#F3EBDD</color>
+    <color name="ic_launcher_bg_glacier">#E1EEEF</color>
+    <color name="ic_launcher_bg_graphite">#E9EBEE</color>
+</resources>

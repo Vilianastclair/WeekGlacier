@@ -14,6 +14,8 @@ import 'package:path_provider/path_provider.dart';
 import 'accepted_update.dart';
 import 'android_update_bridge.dart';
 import 'android_update_request.dart';
+import 'mac_update_bridge.dart';
+import 'update_client_version.dart';
 import 'update_object_download.dart';
 import 'update_protocol.dart';
 import 'update_reconstruction.dart';
@@ -51,18 +53,21 @@ class UpdateService extends ChangeNotifier {
     this._windowsInstallation,
     this._launchWindowsUpdate = _runWindowsHelper,
     this._origin = updateOrigin,
-  }) : isAndroid = android ?? Platform.isAndroid;
+  }) : isAndroid = android ?? Platform.isAndroid,
+       isMac = android == null && Platform.isMacOS;
 
   @visibleForTesting
   UpdateService.androidForTesting({
     required Directory updateRoot,
-    required UpdateMetadata metadata,
+    UpdateMetadata? metadata,
     required UpdateEnvelopeVerifier verifyEnvelope,
+    String origin = updateOrigin,
   }) : this._(
          android: true,
          updateRoot: updateRoot,
          fetchMetadata: metadata,
          verifyEnvelope: verifyEnvelope,
+         origin: origin,
        );
 
   @visibleForTesting
@@ -84,8 +89,14 @@ class UpdateService extends ChangeNotifier {
        );
 
   static final instance = UpdateService._();
-  static const currentVersion = '0.22.15';
-  static const currentBuild = 64;
+  static const currentVersion = String.fromEnvironment(
+    'WEEKGLASS_RELEASE_VERSION',
+    defaultValue: '0.22.15',
+  );
+  static const currentBuild = int.fromEnvironment(
+    'WEEKGLASS_RELEASE_BUILD',
+    defaultValue: 64,
+  );
   Future<void> Function()? beforeInstall;
   Future<void> Function()? beforeAndroidInstall;
   Future<void> Function()? afterInstallFailure;
@@ -96,6 +107,7 @@ class UpdateService extends ChangeNotifier {
   static const _laterKey = 'weekglass_deferred_restart_windows_x64';
   bool _restartPromptPending = false;
   bool get shouldPromptForRestart => _restartPromptPending && ready && !busy;
+  bool get sealingForInstall => isMac && _mac.sealing;
   bool _androidRespectsPlanner = false;
   bool _startupChecked = false;
   bool _openCheckInProgress = false;
@@ -121,8 +133,15 @@ class UpdateService extends ChangeNotifier {
   bool needsInstallPermission = false;
   bool androidBackgroundDownloadUnavailable = false;
   bool get supportsUpdates =>
-      Platform.isWindows || isAndroid || _windowsInstallation != null;
+      Platform.isWindows || isAndroid || isMac || _windowsInstallation != null;
   final bool isAndroid;
+  final bool isMac;
+  late final _mac = MacUpdateBridge(
+    canRelaunch: () => canInstallAutomatically?.call() == true,
+    prepare: () async => beforeInstall?.call(),
+    resume: () async => afterInstallFailure?.call(),
+    show: _show,
+  );
   bool get ready => isAndroid ? _androidArtifact != null : _stage != null;
   String get _platform => isAndroid ? 'android-arm64' : 'windows-x64';
   String get _floorKey => isAndroid
@@ -156,17 +175,39 @@ class UpdateService extends ChangeNotifier {
     notifyListeners();
   }
 
+  @visibleForTesting
+  Future<List<int>> metadataForTesting(
+    String relative,
+    int limit, {
+    File? cache,
+  }) => _metadata(relative, limit, cache: cache);
+
   Future<List<int>> _metadata(String relative, int limit, {File? cache}) async {
     if (_fetchMetadata case final fetch?) {
       return fetch(relative, limit, cache: cache);
     }
+    // Android reports its actual installed PackageManager identity. A failure
+    // stops this request rather than routing with stale fallback constants.
+    final device = isAndroid ? await _android.info() : null;
+    final clientVersion = UpdateClientVersion(
+      device?.version ?? currentVersion,
+      device?.build ?? currentBuild,
+    );
     final http = HttpClient()..connectionTimeout = const Duration(seconds: 20);
     try {
       final request = await http.getUrl(Uri.parse(_origin).resolve(relative));
+      clientVersion.headers.forEach(request.headers.set);
       request.followRedirects = false;
       request.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
       final tag = cache == null ? null : File('${cache.path}.etag');
-      if (cache != null && await cache.exists() && await tag!.exists()) {
+      final lane = cache == null ? null : File('${cache.path}.client-version');
+      final laneIdentity = '${clientVersion.version}\n${clientVersion.build}';
+      final cacheMatchesClient =
+          cache != null &&
+          await cache.exists() &&
+          await lane!.exists() &&
+          await lane.readAsString() == laneIdentity;
+      if (cacheMatchesClient && await tag!.exists()) {
         request.headers.set(
           HttpHeaders.ifNoneMatchHeader,
           await tag.readAsString(),
@@ -175,7 +216,7 @@ class UpdateService extends ChangeNotifier {
       final response = await request.close().timeout(
         const Duration(seconds: 30),
       );
-      if (response.statusCode == 304 && cache != null && await cache.exists()) {
+      if (response.statusCode == 304 && cacheMatchesClient) {
         return await cache.readAsBytes();
       }
       if (response.statusCode == 404 || response.statusCode == 410) {
@@ -205,6 +246,9 @@ class UpdateService extends ChangeNotifier {
         } else if (await tag!.exists()) {
           await tag.delete();
         }
+        // A pre-upgrade/headerless channel body must never satisfy the next
+        // release's negotiated check, even if a server returns an old ETag.
+        await lane!.writeAsString(laneIdentity, flush: true);
       }
       return bytes;
     } finally {
@@ -222,12 +266,19 @@ class UpdateService extends ChangeNotifier {
     }
   }
 
-  Future<void> check() => _runUpdateWork(() => _check(startup: false));
+  Future<void> check() => isMac
+      ? _mac.check(startup: false)
+      : _runUpdateWork(() => _check(startup: false));
 
   /// Resume an already authorized job first. A normal startup reaches only
   /// the stable channel (ETag and signed cached body), not the manifest or APK.
   Future<void> checkOnStartup() async {
     if (_startupChecked || !supportsUpdates) return;
+    if (isMac) {
+      _startupChecked = true;
+      await _mac.check(startup: true);
+      return;
+    }
     _queuedOpenCheck = _OpenUpdateCheck.startup;
     await _runQueuedOpenCheck();
   }
@@ -804,6 +855,10 @@ class UpdateService extends ChangeNotifier {
   /// Called by the planner when it has no modal or gesture in progress.
   /// Neither a failed handoff nor a cancelled system installer retries here.
   void resumePendingInstallation() {
+    if (isMac) {
+      _mac.resumeWhenReady();
+      return;
+    }
     if (busy) {
       _resumeWhenIdle = true;
       return;

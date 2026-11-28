@@ -41,6 +41,7 @@ class _StartupUpdatePromptState extends State<StartupUpdatePrompt> {
   bool _scheduled = false;
   bool _showing = false;
   bool _observedRestart = false;
+  bool _sealing = false;
 
   bool _plannerIsFree() =>
       mounted && _route?.isCurrent == true && _pointers.isEmpty;
@@ -74,6 +75,7 @@ class _StartupUpdatePromptState extends State<StartupUpdatePrompt> {
   void _observe(UpdateService service) {
     _observedOffer = service.startupOffer;
     _observedRestart = service.shouldPromptForRestart;
+    _sealing = service.sealingForInstall;
     if (!widget.settings) service.canInstallAutomatically = _plannerGate;
     service.addListener(_updateChanged);
   }
@@ -87,6 +89,9 @@ class _StartupUpdatePromptState extends State<StartupUpdatePrompt> {
 
   void _updateChanged() {
     final service = widget.service;
+    if (service.sealingForInstall != _sealing) {
+      setState(() => _sealing = service.sealingForInstall);
+    }
     if (service.startupOffer != _observedOffer ||
         service.shouldPromptForRestart != _observedRestart) {
       _observedOffer = service.startupOffer;
@@ -108,8 +113,9 @@ class _StartupUpdatePromptState extends State<StartupUpdatePrompt> {
   Future<void> _presentWhenReady() async {
     if (_showing || !_plannerIsFree()) return;
     final service = widget.service;
-    if (!widget.settings && service.isAndroid)
+    if (!widget.settings && (service.isAndroid || service.isMac)) {
       service.resumePendingInstallation();
+    }
     if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed)
       return;
     if (widget.allowRestart && service.shouldPromptForRestart) {
@@ -159,7 +165,10 @@ class _StartupUpdatePromptState extends State<StartupUpdatePrompt> {
       _pointers.remove(event.pointer);
       _schedule();
     },
-    child: widget.child,
+    child: AbsorbPointer(
+      absorbing: _sealing,
+      child: ExcludeFocus(excluding: _sealing, child: widget.child),
+    ),
   );
 
   @override

@@ -14,5 +14,19 @@ enum SidebarAction {
   const SidebarAction(this.label, this.icon);
   final String label;
   final IconData icon;
+  bool get isCalendarFileAction => this == importEvents || this == exportEvents;
+
+  bool availableOn(TargetPlatform platform) =>
+      platform != TargetPlatform.iOS ||
+      isCalendarFileAction ||
+      const {create, undo, appearance, cloud, view}.contains(this);
+
   static const defaults = {create, undo, courses, cloud, view};
+  static const iPhoneDefaults = {
+    create,
+    undo,
+    view,
+    importEvents,
+    exportEvents,
+  };
 }

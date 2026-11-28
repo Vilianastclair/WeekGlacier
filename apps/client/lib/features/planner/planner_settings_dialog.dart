@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:weekglass_domain/weekglass_domain.dart';
 import 'package:weekglass_design_system/weekglass_design_system.dart';
 
@@ -53,13 +54,18 @@ class _SettingsDialogState extends State<_SettingsDialog> {
   _SettingsPage _page = _SettingsPage.home;
   PlannerController get controller => widget.controller;
   bool get _windows => Theme.of(context).platform == TargetPlatform.windows;
+  bool get _macOS => Theme.of(context).platform == TargetPlatform.macOS;
+  bool get _iPhone => Theme.of(context).platform == TargetPlatform.iOS;
+  bool get _desktop => _windows || _macOS;
   bool get _home => _page == _SettingsPage.home;
 
-  String _pageLabel(_SettingsPage page) =>
-      page == _SettingsPage.system && !_windows ? '软件更新' : page.label;
+  String _pageLabel(_SettingsPage page) => switch (page) {
+    _SettingsPage.system when !_desktop => '软件更新',
+    _ => page.label,
+  };
   bool get _editable => switch (_page) {
     _SettingsPage.calendar || _SettingsPage.shortcuts => true,
-    _SettingsPage.system => _windows,
+    _SettingsPage.system => _desktop,
     _ => false,
   };
 
@@ -300,7 +306,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
             _SettingsRow(
               icon: Icons.dashboard_customize_outlined,
               title: _SettingsPage.shortcuts.label,
-              subtitle: _windows ? '自定义侧边栏' : '自定义底部和更多菜单',
+              subtitle: _desktop ? '自定义侧边栏' : '自定义底部和更多菜单',
               onTap: () => _open(_SettingsPage.shortcuts),
             ),
             _SettingsRow(
@@ -309,12 +315,17 @@ class _SettingsDialogState extends State<_SettingsDialog> {
               subtitle: '导入与导出',
               onTap: () => _open(_SettingsPage.data),
             ),
-            _SettingsRow(
-              icon: Icons.settings_suggest_outlined,
-              title: _pageLabel(_SettingsPage.system),
-              subtitle: _windows ? '日程提醒与软件更新' : '检查或安装新版本',
-              onTap: () => _open(_SettingsPage.system),
-            ),
+            if (!_iPhone)
+              _SettingsRow(
+                icon: Icons.settings_suggest_outlined,
+                title: _pageLabel(_SettingsPage.system),
+                subtitle: _windows
+                    ? '日程提醒与软件更新'
+                    : _macOS
+                    ? '日程提醒与版本信息'
+                    : '检查或安装新版本',
+                onTap: () => _open(_SettingsPage.system),
+              ),
           ],
         ),
       ),
@@ -391,12 +402,13 @@ class _SettingsDialogState extends State<_SettingsDialog> {
     Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Text(
-        _windows ? '选择侧边栏要显示的工具。设置始终保留。' : '选择底部和更多菜单的工具。设置始终保留。',
+        _desktop ? '选择侧边栏要显示的工具。设置始终保留。' : '选择底部和更多菜单的工具。设置始终保留。',
         style: Theme.of(context).textTheme.bodyMedium,
       ),
     ),
     for (final action in SidebarAction.values)
-      if ((action != SidebarAction.view || !_windows) &&
+      if (action.availableOn(Theme.of(context).platform) &&
+          (action != SidebarAction.view || !_desktop) &&
           (action != SidebarAction.cloud || controller.cloud != null))
         CheckboxListTile(
           key: ValueKey('sidebar-${action.name}'),
@@ -418,25 +430,26 @@ class _SettingsDialogState extends State<_SettingsDialog> {
 
   List<Widget> _dataContent(BuildContext context) => [
     for (final (action, text) in [
-      (SidebarAction.importEvents, '从日历文件或课表图片导入'),
+      (SidebarAction.importEvents, _iPhone ? 'ICS、CSV 或 JSON' : '从日历文件或课表图片导入'),
       (SidebarAction.courses, '从学校教务系统导入'),
       (SidebarAction.exportEvents, '导出或打印此设备的日程'),
     ])
-      _SettingsRow(
-        icon: action.icon,
-        title: action.label,
-        subtitle: text,
-        onTap: () => openPlannerAction(context, controller, action),
-      ),
+      if (action.availableOn(Theme.of(context).platform))
+        _SettingsRow(
+          icon: action.icon,
+          title: action.label,
+          subtitle: text,
+          onTap: () => openPlannerAction(context, controller, action),
+        ),
   ];
 
   List<Widget> _systemContent(BuildContext context) => [
-    if (_windows) ...[
+    if (_desktop) ...[
       CheckboxListTile(
         contentPadding: EdgeInsets.zero,
         controlAffinity: ListTileControlAffinity.leading,
         title: const Text('日程开始或结束时通知'),
-        subtitle: const Text('收起到托盘后继续提醒'),
+        subtitle: Text(_macOS ? '关闭窗口后继续提醒，退出应用后停止' : '收起到托盘后继续提醒'),
         value: _notifications,
         onChanged: _saving
             ? null
@@ -456,23 +469,28 @@ class _SettingsDialogState extends State<_SettingsDialog> {
     ],
     UpdateSettingsTile(
       service: widget.updateService,
-      showTitle: _windows,
+      showTitle: _desktop,
       allowRestart: !_saving && _notifications == controller.notificationsEnabled,
     ),
   ];
 
   Future<void> _testNotification() async {
     var sent = false;
+    String? failure;
     try {
-      sent = await WindowsReminders.testNotification();
+      sent = await DesktopReminders.testNotification();
+    } on PlatformException catch (error) {
+      if (error.code == 'notifications_disabled') {
+        failure = '请在系统设置的“通知”中允许 WeekGlass 通知。';
+      }
     } catch (_) {
-      // The Windows notification service can be unavailable.
+      // A desktop notification service can be unavailable.
     }
     if (mounted && _page == _SettingsPage.system) {
       setState(
         () => _notificationStatus = sent
-            ? '已发送。如未收到，请检查 Windows 通知与勿扰设置。'
-            : '发送失败，请稍后重试。',
+            ? (_macOS ? '已发送。如未收到，请检查系统通知与专注模式。' : '已发送。如未收到，请检查 Windows 通知与勿扰设置。')
+            : (failure ?? '发送失败，请稍后重试。'),
       );
     }
   }
