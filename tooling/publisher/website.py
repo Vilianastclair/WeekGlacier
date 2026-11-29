@@ -20,17 +20,26 @@ from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
-ORIGIN = "https://cloud.viliana.cn"
-COMPAT = "https://cloud.viliana.cn:8443"
-WINDOWS = "/download/windows"
-ANDROID = "/download/WeekGlass-Android-arm64.apk"
+try:
+    import publisher_config as _cfg
+except ImportError:
+    _cfg = None
+
+
+ORIGIN = _cfg.PUBLIC_ORIGIN if _cfg else "https://cloud.viliana.cn"
+COMPAT = _cfg.COMPAT_ORIGIN if _cfg else "https://cloud.viliana.cn:8443"
+WINDOWS = _cfg.WINDOWS_DOWNLOAD_URI if _cfg else "/download/windows"
+ANDROID = _cfg.ANDROID_DOWNLOAD_URI if _cfg else "/download/WeekGlacier-Android-arm64.apk"
+ANDROID_LEGACY = _cfg.LEGACY_ANDROID_DOWNLOAD_URI if _cfg else "/download/WeekGlass-Android-arm64.apk"
 VHOST_FILE = "/etc/nginx/conf.d/weekglass-https.conf"
 VHOST = Path(VHOST_FILE)
 LOCK = Path("/etc/nginx/.weekglass-windows-download.lock")
-CNB = "https://cnb.cool/viliana-weekglass/downloads/-/releases/download/"
+CNB_REPO = _cfg.CNB_REPO if _cfg else "viliana-weekglacier/downloads"
+CNB = "https://cnb.cool/" + CNB_REPO + "/-/releases/download/"
+USER_AGENT = _cfg.USER_AGENT if _cfg else "WeekGlacier-Publisher"
 VERSION = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
-WINDOWS_TARGET = re.compile(re.escape(CNB) + r"v(?P<v>" + VERSION + r")/WeekGlass-Setup-(?P=v)-Windows-x64\.exe")
-ANDROID_TARGET = re.compile(re.escape(CNB) + r"v(?P<v>" + VERSION + r")/WeekGlass-Android-(?P=v)-arm64\.apk")
+WINDOWS_TARGET = re.compile(re.escape(CNB) + r"v(?P<v>" + VERSION + r")/WeekGlacier-Setup-(?P=v)-Windows-x64\.exe")
+ANDROID_TARGET = re.compile(re.escape(CNB) + r"v(?P<v>" + VERSION + r")/WeekGlacier-Android-(?P=v)-arm64\.apk")
 REDIRECTS = (301, 302, 303, 307, 308)
 
 
@@ -44,7 +53,7 @@ class _NoRedirect(HTTPRedirectHandler):
 
 
 def _http(url, method, headers=None):
-    request = Request(url, headers={"User-Agent": "WeekGlass-Publisher", "Accept-Encoding": "identity",
+    request = Request(url, headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity",
                                     **(headers or {})}, method=method)
     try:
         return build_opener(_NoRedirect()).open(request, timeout=8)
@@ -55,10 +64,14 @@ def _http(url, method, headers=None):
         raise WebsiteError("官网下载验证无法连接 " + urlsplit(url).hostname) from error
 
 
-def _target_span(data, uri, family):
-    blocks = list(re.finditer(
+def _location_blocks(data, uri):
+    return list(re.finditer(
         rb"^(?P<indent>[ \t]*)location[ \t]+=[ \t]+" + re.escape(uri.encode("ascii"))
         + rb"[ \t]*\{[ \t]*\r?$(?P<body>.*?)^(?P=indent)\}[ \t]*\r?$", data, re.M | re.S))
+
+
+def _target_span(data, uri, family):
+    blocks = _location_blocks(data, uri)
     if len(blocks) != 1:
         raise WebsiteError("官网配置缺少唯一的精确下载路径：" + uri)
     start = blocks[0].start("body")
@@ -77,10 +90,54 @@ def _target_span(data, uri, family):
     return target, (offset + match.start("url"), offset + match.end("url"))
 
 
+def _location_block(uri, target, indent=b"    ", newline=b"\n"):
+    return (
+        indent + b"location = " + uri.encode("ascii") + b" {" + newline
+        + indent + b'    if ($request_method !~ "^(GET|HEAD)$") { return 405; }' + newline
+        + indent + b'    add_header Cache-Control "no-cache, no-store" always;' + newline
+        + indent + b'    return 302 "' + target.encode("ascii") + b'";' + newline
+        + indent + b"}"
+    )
+
+
+def android_download_locations(cnb_url):
+    """Render both canonical and legacy 302 Android download nginx location blocks."""
+    if not isinstance(cnb_url, str) or not ANDROID_TARGET.fullmatch(cnb_url):
+        raise WebsiteError("官网下载只接受本次版本的 CNB 正式附件")
+    return (_location_block(ANDROID, cnb_url) + b"\n\n" + _location_block(ANDROID_LEGACY, cnb_url) + b"\n").decode("ascii")
+
+
 def _config(data, key="windows_target"):
     windows, span = _target_span(data, WINDOWS, WINDOWS_TARGET)
     android, android_span = _target_span(data, ANDROID, ANDROID_TARGET)
+    if _location_blocks(data, ANDROID_LEGACY):
+        legacy_android, _ = _target_span(data, ANDROID_LEGACY, ANDROID_TARGET)
+        if legacy_android != android:
+            raise WebsiteError("官网配置新旧 Android 下载目标不一致")
     return {"vhost": VHOST_FILE, "windows_target": windows, "android_target": android}, (span if key == "windows_target" else android_span)
+
+
+def _apply_switch(original, key, cnb_url):
+    encoded = cnb_url.encode("ascii")
+    if key == "windows_target":
+        _, (start, end) = _target_span(original, WINDOWS, WINDOWS_TARGET)
+        return original[:start] + encoded + original[end:]
+    _, (a_start, a_end) = _target_span(original, ANDROID, ANDROID_TARGET)
+    legacy_blocks = _location_blocks(original, ANDROID_LEGACY)
+    if legacy_blocks:
+        _, (l_start, l_end) = _target_span(original, ANDROID_LEGACY, ANDROID_TARGET)
+        spans = sorted([(a_start, a_end), (l_start, l_end)], reverse=True)
+        proposed = original
+        for start, end in spans:
+            proposed = proposed[:start] + encoded + proposed[end:]
+        return proposed
+    android_block = _location_blocks(original, ANDROID)[0]
+    newline = b"\r\n" if b"\r\n" in original else b"\n"
+    indent = android_block.group("indent")
+    alias = newline + newline + _location_block(ANDROID_LEGACY, cnb_url, indent=indent, newline=newline)
+    insert_at = android_block.end()
+    updated = original[:insert_at] + alias + original[insert_at:]
+    return updated[:a_start] + encoded + updated[a_end:]
 
 
 def _public_redirect(uri, method="HEAD", headers=None):
@@ -93,7 +150,7 @@ def _public_redirect(uri, method="HEAD", headers=None):
 
 
 def _public_routes(current, previous=None):
-    for uri, key in ((WINDOWS, "windows_target"), (ANDROID, "android_target")):
+    for uri, key in ((WINDOWS, "windows_target"), (ANDROID, "android_target"), (ANDROID_LEGACY, "android_target")):
         for _ in range(10):
             actual = _public_redirect(uri)
             if actual == current[key]:
@@ -109,7 +166,7 @@ def _healthy():
     for origin in (ORIGIN, COMPAT):
         with _http(origin + "/healthz", "GET") as response:
             if response.code != 200:
-                raise WebsiteError("WeekGlass 健康检查未返回 HTTP 200：" + origin)
+                raise WebsiteError("WeekGlacier 健康检查未返回 HTTP 200：" + origin)
 
 
 def _expected_range(expected):
@@ -241,16 +298,16 @@ def _switch_locked(cnb_url, expected, baseline):
     original, metadata = _read_config(VHOST)
     android = ANDROID_TARGET.fullmatch(cnb_url)
     key, other = ("android_target", "windows_target") if android else ("windows_target", "android_target")
-    current, (start, end) = _config(original, key)
+    current, _ = _config(original, key)
     if (current[key] not in (baseline[key], cnb_url)
             or current[other] != baseline[other]):
         raise WebsiteError("官网下载目标已变化，请核对预检基线后继续原发行")
     _public_routes(current)
-    if current[key] == cnb_url:
+    proposed = _apply_switch(original, key, cnb_url)
+    if current[key] == cnb_url and proposed == original:
         evidence = _public_range(cnb_url, expected)
         _healthy()
         return {**current, **evidence, "changed": False}
-    proposed = original[:start] + cnb_url.encode("ascii") + original[end:]
     next_route = {**current, key: cnb_url}
     _replace(VHOST, proposed, metadata)
     reload_attempted = False

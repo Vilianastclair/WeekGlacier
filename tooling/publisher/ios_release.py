@@ -6,16 +6,17 @@ import re
 import tempfile
 
 import cnb
+import publisher_config as cfg
 
 
 WORKFLOW = ".github/workflows/ios-device.yml"
 BRANCH = "ci/ios-device"
-ARTIFACT = "WeekGlass iOS device package"
-GUIDE = "https://cloud.viliana.cn/download/ios"
+ARTIFACT = cfg.IOS_ARTIFACT_NAME
+GUIDE = f"{cfg.PUBLIC_ORIGIN}/download/ios"
 
 
 def filename(version):
-    return f"WeekGlass-iOS-{version}-arm64-unsigned.ipa"
+    return cfg.ios_ipa_name(version)
 
 
 def verify_run(api, run_id, commit):

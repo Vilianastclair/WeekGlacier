@@ -7,7 +7,11 @@ param(
     [Parameter(Mandatory, ParameterSetName = 'Build')][ValidateRange(1, 2100000000)][int]$Build,
     [Parameter(Mandatory, ParameterSetName = 'Check')][switch]$CheckOnly,
     [string]$CourseAsset,
-    [string]$SigningDirectory = (Join-Path $HOME '.weekglass-secure/android-signing'),
+    [string]$SigningDirectory = $(
+        $preferred = Join-Path $HOME '.weekglacier-secure/android-signing'
+        $legacy = Join-Path $HOME '.weekglass-secure/android-signing'
+        if ((Test-Path -LiteralPath $preferred) -or -not (Test-Path -LiteralPath $legacy)) { $preferred } else { $legacy }
+    ),
     [Parameter(ParameterSetName = 'Build')][string]$LegacyInstaller,
     [Parameter(ParameterSetName = 'Build')][string]$SmokeEvidenceDirectory
 )
@@ -70,9 +74,14 @@ function Get-WindowsRuntimeTools {
         throw 'The pinned JDK jlink tool is required to bundle the Windows offline timetable parser.'
     }
     $nuget = Get-Command nuget.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
-    if (-not $nuget) { $nuget = Join-Path $env:WEEKGLASS_TOOLCHAIN_HOME 'nuget/5.10.0/nuget.exe' }
+    $toolchainHome = if ($env:WEEKGLACIER_TOOLCHAIN_HOME) { $env:WEEKGLACIER_TOOLCHAIN_HOME }
+        elseif ($env:WEEKGLASS_TOOLCHAIN_HOME) { $env:WEEKGLASS_TOOLCHAIN_HOME }
+        elseif (Test-Path -LiteralPath 'C:\WeekGlacierToolchain') { 'C:\WeekGlacierToolchain' }
+        elseif (Test-Path -LiteralPath 'C:\WeekGlassToolchain') { 'C:\WeekGlassToolchain' }
+        else { 'C:\WeekGlacierToolchain' }
+    if (-not $nuget) { $nuget = Join-Path $toolchainHome 'nuget/5.10.0/nuget.exe' }
     if (-not (Test-Path -LiteralPath $nuget -PathType Leaf)) {
-        throw 'NuGet CLI is required by the Windows WebView plugin. Install the pinned 5.10.0 executable under the WeekGlass toolchain or provide NuGet on PATH.'
+        throw 'NuGet CLI is required by the Windows WebView plugin. Install the pinned 5.10.0 executable under the WeekGlacier toolchain or provide NuGet on PATH.'
     }
     return @{ Crt = $crt; NuGet = $nuget }
 }
@@ -89,9 +98,11 @@ function Get-SourceCourseAsset {
     if (Test-Path -LiteralPath $target -PathType Leaf) { return @{ Path = $target; Destination = $null } }
     if (-not $CourseAsset) {
         $local = Join-Path $PSScriptRoot "../../../tooling/course_adapter_engine/$name"
-        $cache = Join-Path $HOME ".cache/weekglass-courseadapter/upstream/$revision.zip"
+        $cache = Join-Path $HOME ".cache/weekglacier-courseadapter/upstream/$revision.zip"
+        $legacyCache = Join-Path $HOME ".cache/weekglass-courseadapter/upstream/$revision.zip"
         if (Test-Path -LiteralPath $local -PathType Leaf) { $CourseAsset = $local }
         elseif (Test-Path -LiteralPath $cache -PathType Leaf) { return @{ Path = $cache; Destination = $null } }
+        elseif (Test-Path -LiteralPath $legacyCache -PathType Leaf) { return @{ Path = $legacyCache; Destination = $null } }
         else { throw "Provide the pinned timetable parser archive $name with -CourseAsset." }
     }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -109,8 +120,8 @@ function Assert-WindowsBinary {
     param([string]$Path, [string]$Version, [int]$Build)
     $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($Path)
     $numeric = '{0}.{1}.{2}.{3}' -f $info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart, $info.FilePrivatePart
-    if ($info.ProductName -cne 'WeekGlass' -or $info.ProductVersion -cne "$Version+$Build" -or $numeric -cne "$Version.$Build") {
-        throw "Incorrect WeekGlass product or embedded version in $([IO.Path]::GetFileName($Path))."
+    if ($info.ProductName -cne 'WeekGlacier' -or $info.ProductVersion -cne "$Version+$Build" -or $numeric -cne "$Version.$Build") {
+        throw "Incorrect WeekGlacier product or embedded version in $([IO.Path]::GetFileName($Path))."
     }
     $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($Path))
     try {
@@ -124,11 +135,11 @@ function Assert-WindowsBinary {
 
 function Assert-AndroidMetadata {
     param([string]$Badging, [string]$Manifest, [string]$Permissions, [string[]]$LibraryNames, [string]$Version, [int]$Build)
-    $package = [regex]::Match($Badging, "(?m)^package: name='com\.viliana\.weekglass' versionCode='(\d+)' versionName='([^']+)'")
+    $package = [regex]::Match($Badging, "(?m)^package: name='com\.viliana\.weekglacier' versionCode='(\d+)' versionName='([^']+)'")
     if (-not $package.Success -or $package.Groups[1].Value -cne "$Build" -or $package.Groups[2].Value -cne $Version -or
         $Badging -notmatch "(?m)^sdkVersion:'24'" -or $Badging -notmatch "(?m)^targetSdkVersion:'36'" -or
         $Badging -notmatch '(?m)^launchable-activity:') {
-        throw "Unexpected Android package, version, SDK or launch activity; expected com.viliana.weekglass $Version+$Build, minimum API 24 and target API 36."
+        throw "Unexpected Android package, version, SDK or launch activity; expected com.viliana.weekglacier $Version+$Build, minimum API 24 and target API 36."
     }
     foreach ($attribute in @('allowBackup', 'usesCleartextTraffic')) {
         if ($Manifest -notmatch "(?m)^[ \t]*A: android:$attribute\([^)]*\)=(?:false\b|\(type 0x12\)0x0\b)") {
@@ -223,7 +234,7 @@ function Invoke-CandidateBuild {
         @(Get-ChildItem -LiteralPath $outputFolder.FullName -Force).Count -ne 0) {
         throw 'Provide an existing empty output directory.'
     }
-    $stage = Join-Path $outputFolder.FullName ('.weekglass-build-' + [guid]::NewGuid().ToString('N'))
+    $stage = Join-Path $outputFolder.FullName ('.weekglacier-build-' + [guid]::NewGuid().ToString('N'))
     $null = New-Item -ItemType Directory -Path $stage
     $assetCopied = $false
     Push-Location -LiteralPath $sourceRoot
@@ -238,17 +249,17 @@ function Invoke-CandidateBuild {
             $env:PATH = "$([IO.Path]::GetDirectoryName($windowsTools.NuGet));$env:PATH"
             Invoke-BuildTool $windowsPowerShell ($scriptArgs + @((Join-Path $sourceRoot 'tooling/scripts/build-windows.ps1')))
             $built = Join-Path $sourceRoot 'apps/client/build/windows/x64/runner/Release'
-            $runtime = Join-Path $stage "WeekGlass-Windows-x64-$Version"
+            $runtime = Join-Path $stage "WeekGlacier-Windows-x64-$Version"
             [void](New-Item -ItemType Directory -Path $runtime)
             foreach ($file in (Get-ChildItem -LiteralPath $built -Force)) {
                 Copy-Item -LiteralPath $file.FullName -Destination $runtime -Recurse
             }
             Copy-Item -Path (Join-Path $windowsTools.Crt '*.dll') -Destination $runtime
             Push-Location -LiteralPath (Join-Path $sourceRoot 'apps/client')
-            try { Invoke-BuildTool 'dart' @('compile', 'exe', 'tool/update_helper.dart', '-o', (Join-Path $runtime 'weekglass_updater.exe')) }
+            try { Invoke-BuildTool 'dart' @('compile', 'exe', 'tool/update_helper.dart', '-o', (Join-Path $runtime 'weekglacier_updater.exe')) }
             finally { Pop-Location }
 
-            Assert-WindowsBinary (Join-Path $runtime 'weekglass.exe') $Version $Build
+            Assert-WindowsBinary (Join-Path $runtime 'weekglacier.exe') $Version $Build
             foreach ($file in @('engine.jar', 'runtime/bin/java.exe', 'runtime/lib/modules', 'parser.policy', 'OpenJDK.txt')) {
                 if (-not (Test-Path -LiteralPath (Join-Path $runtime "data/course_adapter/$file") -PathType Leaf)) {
                     throw "The Windows offline timetable parser is incomplete: $file"
@@ -268,7 +279,7 @@ function Invoke-CandidateBuild {
                 $installerArgs += @('-LegacyInstaller', (Resolve-Path -LiteralPath $LegacyInstaller).Path)
             }
             Invoke-BuildTool $windowsPowerShell $installerArgs
-            $installer = Join-Path $stage "WeekGlass-Setup-$Version-Windows-x64.exe"
+            $installer = Join-Path $stage "WeekGlacier-Setup-$Version-Windows-x64.exe"
             Assert-WindowsBinary $installer $Version $Build
             if ((Get-AuthenticodeSignature -LiteralPath $installer).Status -ne 'NotSigned') {
                 throw 'The final Windows installer does not match the current unsigned Authenticode policy.'
@@ -276,7 +287,7 @@ function Invoke-CandidateBuild {
             Write-Host "Verified Windows x64 installer $Version+$Build, package smoke test and unchanged Authenticode status."
             Move-Item -LiteralPath $runtime, $installer -Destination $outputFolder.FullName
         } else {
-            $apk = Join-Path $stage "WeekGlass-Android-$Version-arm64.apk"
+            $apk = Join-Path $stage "WeekGlacier-Android-$Version-arm64.apk"
             Invoke-BuildTool $windowsPowerShell ($scriptArgs + @((Join-Path $sourceRoot 'tooling/scripts/build-android.ps1'),
                 '-SigningMode', 'Bridge', '-SigningDirectory', $signingPath, '-OutputApk', $apk))
             Test-AndroidArtifact $apk $tools $Version $Build

@@ -21,6 +21,7 @@ UPDATE_TOOLS = Path(__file__).resolve().parents[2] / 'server' / 'update_tools'
 sys.path.insert(0, str(UPDATE_TOOLS))
 import android_release as android
 import build_publication as signed
+import publisher_config as cfg
 import publish_ssh as ssh
 import verify_http as http
 import weekglass_updates as wg
@@ -31,9 +32,9 @@ ANDROID = 'android-arm64'
 ALIASES = {'windows': WINDOWS, 'android': ANDROID}
 ORIGINS = (http.PUBLIC_ORIGIN, http.COMPATIBILITY_ORIGIN)
 KEY = UPDATE_TOOLS / 'keys' / 'release-ed25519.pub.pem'
-WINDOWS_BASE = Path(r'D:\Program\WeekGlass')
+WINDOWS_BASE = cfg.windows_base_dir()
 RENEWAL_SETUP = UPDATE_TOOLS / 'Enable-WindowsUpdateRenewal.ps1'
-RENEWAL_KIND = 'weekglass-windows-renewal-approval'
+RENEWAL_KIND = cfg.RENEWAL_KIND
 VERSION = re.compile(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)')
 
 
@@ -60,8 +61,8 @@ def route_headers(platform):
         return {'stable': {}}
     return {
         'legacy-53': {},
-        'canonical': {'X-WeekGlass-Version': '0.22.4', 'X-WeekGlass-Build': '53'},
-        'current-client': {'X-WeekGlass-Version': '0.22.5', 'X-WeekGlass-Build': '54'},
+        'canonical': {cfg.HEADER_VERSION: '0.22.4', cfg.HEADER_BUILD: '53'},
+        'current-client': {cfg.HEADER_VERSION: '0.22.5', cfg.HEADER_BUILD: '54'},
     }
 
 
@@ -170,11 +171,11 @@ def preflight(platform):
                                                   not same_release(approved, current)):
         raise ValueError('Windows 当前频道与本机已批准的发行身份不一致')
     return {'platform': WINDOWS, 'version': current['version'], 'build': current['build'],
-            'route_verified': True, 'renewal_task': 'WeekGlass Windows Update Renewal'}
+            'route_verified': True, 'renewal_task': cfg.RENEWAL_TASK_NAME}
 
 
 def secure_directory():
-    return Path.home() / '.weekglass-secure'
+    return cfg.secure_dir()
 
 
 def release_key(public):
@@ -305,8 +306,11 @@ def build_candidate(platform, version, build, target: Path, store: Path, baselin
     expected = require_baseline(platform, baseline)
     require_successor(version, build, expected)
     public = public_key()
-    if platform == WINDOWS and not (target / 'weekglass_updater.exe').is_file():
-        raise ValueError('Windows 更新目录缺少正式更新助手 weekglass_updater.exe')
+    if platform == WINDOWS:
+        if not (target / cfg.WINDOWS_UPDATER_NAME).is_file():
+            raise ValueError(f'Windows 更新目录缺少正式更新助手 {cfg.WINDOWS_UPDATER_NAME}')
+        if not (target / cfg.WINDOWS_EXE_NAME).is_file():
+            raise ValueError(f'Windows 更新目录缺少主程序 {cfg.WINDOWS_EXE_NAME}')
     head_path = wg.child(store, signed.channel_path(platform))
     if head_path.is_file():
         candidate, manifest, _ = candidate_at(store, public, platform)

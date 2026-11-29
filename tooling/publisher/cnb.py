@@ -1,4 +1,4 @@
-"""Publish only the installer to the public WeekGlass CNB mirror."""
+"""Publish only the installer to the public WeekGlacier CNB mirror."""
 from __future__ import annotations
 
 from email.message import Message
@@ -15,16 +15,18 @@ from urllib.error import HTTPError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+import publisher_config as cfg
 
-REPO = "viliana-weekglass/downloads"
+
+REPO = cfg.CNB_REPO
 API = "https://api.cnb.cool"
 WEB = "https://cnb.cool"
-CLOUD = "https://cloud.viliana.cn"
-CLI = Path("C:/WeekGlassToolchain/cnb-cli/node_modules/@cnbcool/cnb-cli/bin/cnb.js")
+CLOUD = cfg.PUBLIC_ORIGIN
+CLI = cfg.toolchain_dir() / "cnb-cli/node_modules/@cnbcool/cnb-cli/bin/cnb.js"
 ROOT = Path(__file__).resolve().parents[2]
 LOGIN = f"node '{CLI.as_posix()}' login --host cnb.cool"
 VERSION = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
-ATTACHMENT = re.compile(rf"/{REPO}/-/releases/download/v({VERSION})/([^/?#]+)")
+ATTACHMENT = re.compile(rf"/{re.escape(REPO)}/-/releases/download/v({VERSION})/([^/?#]+)")
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 
 
@@ -33,19 +35,19 @@ class CnbError(RuntimeError):
 
 
 def cli_command():
-    configured = os.environ.get("WEEKGLASS_CNB")
+    configured = cfg.env("WEEKGLACIER_CNB", "WEEKGLASS_CNB")
     path = Path(configured) if configured else CLI if CLI.is_file() else Path(
         shutil.which("cnb.exe" if os.name == "nt" else "cnb") or "cnb"
     )
     if not path.is_file():
-        raise CnbError(f"未找到 CNB CLI。请安装官方 CLI 至 {CLI}，或设置 WEEKGLASS_CNB。")
+        raise CnbError(f"未找到 CNB CLI。请安装官方 CLI 至 {CLI}，或设置 WEEKGLACIER_CNB。")
     if path.suffix.lower() == ".js":
         node = shutil.which("node")
         if not node:
             raise CnbError("CNB CLI 需要 Node.js，未在 PATH 找到 node。")
         return [node, str(path)]
     if path.suffix.lower() in (".cmd", ".bat"):
-        raise CnbError("请把 WEEKGLASS_CNB 指向官方 cnb.exe 或 npm 包内的 bin/cnb.js。")
+        raise CnbError("请把 WEEKGLACIER_CNB 指向官方 cnb.exe 或 npm 包内的 bin/cnb.js。")
     return [str(path)]
 
 
@@ -95,15 +97,15 @@ def api(module, action, *args, data=None, missing_ok=False, temp=None):
 def target(version, name):
     if not isinstance(version, str) or not re.fullmatch(VERSION, version):
         raise CnbError("CNB 发行版本格式不正确。")
-    if name == f"WeekGlass-Setup-{version}-Windows-x64.exe":
-        endpoint = "/download/windows"
-    elif name == f"WeekGlass-Android-{version}-arm64.apk":
-        endpoint = "/download/WeekGlass-Android-arm64.apk"
-    elif name == f"WeekGlass-iOS-{version}-arm64-unsigned.ipa":
+    if name == cfg.windows_installer_name(version):
+        endpoint = cfg.WINDOWS_DOWNLOAD_URI
+    elif name == cfg.android_apk_name(version):
+        endpoint = cfg.ANDROID_DOWNLOAD_URI
+    elif name == cfg.ios_ipa_name(version):
         endpoint = "/download/ios-ipa"
-    elif name in {f"WeekGlass-macOS-{a}-{version}.dmg" for a in ("arm64", "x64")}:
+    elif name in {cfg.macos_dmg_name(a, version) for a in ("arm64", "x64")}:
         endpoint = "/download/macos-" + name.split("-")[2]
-    elif (match := re.fullmatch(r"WeekGlass-macOS-(arm64|x64)-([1-9][0-9]*)-to-([1-9][0-9]*)\.delta",name)) and int(match[2])<int(match[3]):
+    elif (match := re.fullmatch(rf"{re.escape(cfg.PRODUCT_NAME)}-macOS-(arm64|x64)-([1-9][0-9]*)-to-([1-9][0-9]*)\.delta",name)) and int(match[2])<int(match[3]):
         # This versioned CDN asset has no mutable desktop download button.
         url=f"{WEB}/{REPO}/-/releases/download/v{version}/{name}"
         return "v"+version,url,url
@@ -113,7 +115,7 @@ def target(version, name):
 
 
 def ios_title(version):
-    return f"WeekGlass {version} iOS 预览版，需自行签名"
+    return f"{cfg.PRODUCT_NAME} {version} iOS 预览版，需自行签名"
 
 
 def release_for(tag, *, prerelease=False):
@@ -196,7 +198,7 @@ class DownloadRedirect(HTTPRedirectHandler):
 
 def download(url, byte_range=None):
     checked_url(url, {"cnb.cool"})
-    headers = {"Accept-Encoding": "identity", "User-Agent": "WeekGlass-Publisher"}
+    headers = {"Accept-Encoding": "identity", "User-Agent": cfg.USER_AGENT}
     if byte_range:
         headers["Range"] = f"bytes={byte_range[0]}-{byte_range[1]}"
     return build_opener(DownloadRedirect()).open(Request(url, headers=headers), timeout=60)
@@ -404,7 +406,7 @@ def prepare(version, installer: Path, expected: dict, notes: Path):
         release = api(
             "releases", "post-release", "--body-file", notes.resolve(),
             data={"target_commitish": "main", "tag_name": tag, "draft": True,
-                  "name": ios_title(version) if preview else f"WeekGlass {version}",
+                  "name": ios_title(version) if preview else f"{cfg.PRODUCT_NAME} {version}",
                   "prerelease": preview, "make_latest": "false"},
         )
         check_release(release, tag, prerelease=preview)

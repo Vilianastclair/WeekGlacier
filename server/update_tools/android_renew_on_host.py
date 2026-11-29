@@ -16,7 +16,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
 PIN = base64.b64decode('vukSlMLxWC+lZjX2higLCnPrgI1u9+Y5DIa6cS7PDLE=')
-ROOT = Path('/srv/weekglass/updates/v1')
+ROOT = Path('/srv/weekglass/updates/weekglacier/v1')
 CFG = Path('/etc/weekglass-ota-renew')
 LANES = ('legacy-53', 'canonical')
 SERVICE_PROTOCOL = 2
@@ -81,7 +81,7 @@ def unwrap(blob, pin, kind, build, version, now, days):
     body = json.loads(raw.decode('utf-8'))
     require((body['schema'], body.get('kind'), body['product'], body['platform'], body['channel'],
              body['build'], body['version']) ==
-            (1, kind, 'weekglass', 'android-arm64', 'stable', build, version), 'Wrong lane or version')
+            (1, kind, 'weekglacier', 'android-arm64', 'stable', build, version), 'Wrong lane or version')
     sent, expiry = parse(body['generated_at']), parse(body['expires_at'])
     require(sent <= now + timedelta(minutes=5) and sent < expiry <= sent + timedelta(days=days),
             'Invalid signed time window')
@@ -118,7 +118,7 @@ def release(root, pin, lane, now, approved, raw=None):
     name = HEAD_DIR + '/' + lane + '.json'
     if raw is None:
         raw = read(child(root, name), 16384)
-    h = unwrap(raw, pin, 'weekglass-channel', build, version, now, 7)
+    h = unwrap(raw, pin, 'weekglacier-channel', build, version, now, 7)
     d = h['manifest']
     sha = d['sha256']
     require(re.fullmatch('[a-f0-9]{64}', sha) and type(d['size']) is int and 0 < d['size'] <= MAX
@@ -139,7 +139,7 @@ def release(root, pin, lane, now, approved, raw=None):
 
 
 def atomic(path, data, immutable):
-    fd, name = tempfile.mkstemp(prefix='.weekglass-renew-', dir=str(path.parent))
+    fd, name = tempfile.mkstemp(prefix='.weekglacier-renew-', dir=str(path.parent))
     try:
         with os.fdopen(fd, 'wb') as dst:
             os.fchmod(dst.fileno(), 0o644)

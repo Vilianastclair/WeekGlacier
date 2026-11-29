@@ -1,4 +1,4 @@
-"""Publish verified missing update objects through SSH to a fixed WeekGlass root.
+"""Publish verified missing update objects through SSH to a fixed WeekGlacier root.
 
 The server never receives signing keys or computes binary patches. Only missing
 objects and changed metadata are uploaded. All writes are under REMOTE_ROOT.
@@ -19,7 +19,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 import build_publication as publication
 import weekglass_updates as wg
 
-REMOTE_ROOT = '/srv/weekglass-publication/updates/v1'
+REMOTE_ROOT = '/srv/weekglass/updates/weekglacier/v1'
 
 # Python 3.6-compatible: the existing server's system interpreter may be old.
 # No secret material is sent, and no caller-provided filesystem root is accepted.

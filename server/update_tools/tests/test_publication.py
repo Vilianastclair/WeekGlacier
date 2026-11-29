@@ -59,6 +59,11 @@ class PublicationTests(unittest.TestCase):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 pub.verify_channel(self.head(), self.key.public_key(), **kwargs)
         raw = pub.verify_channel(self.head(), self.key.public_key())
+        self.assertEqual(raw['kind'], 'weekglacier-channel')
+        self.assertEqual(raw['product'], 'weekglacier')
+        for tampered in ({**raw, 'kind': 'weekglass-channel'}, {**raw, 'product': 'weekglass'}):
+            with self.subTest(tampered=tampered), self.assertRaises(ValueError):
+                pub.verify_channel(wg.envelope(tampered, self.key), self.key.public_key())
         raw['manifest']['path'] = 'https://malicious.invalid/app.exe'
         with self.assertRaises(ValueError):
             pub.verify_channel(wg.envelope(raw,self.key), self.key.public_key())
@@ -131,7 +136,7 @@ class PublicationTests(unittest.TestCase):
     def run_local_helper(self, destination, wire):
         # Exercise the Linux helper's file/hash/ordering logic without any SSH.
         # Only its test copy receives a temporary root; production root is fixed.
-        source=remote.REMOTE_SCRIPT.replace("ROOT=Path('/srv/weekglass-publication/updates/v1')", f'ROOT=Path({str(destination)!r})')
+        source=remote.REMOTE_SCRIPT.replace("ROOT = Path('/srv/weekglass/updates/weekglacier/v1')", f'ROOT = Path({str(destination)!r})')
         stdin=io.TextIOWrapper(io.BytesIO(wire),encoding='utf-8')
         stdout=io.StringIO()
         fake_fcntl=types.SimpleNamespace(LOCK_EX=2,flock=lambda *args:None)

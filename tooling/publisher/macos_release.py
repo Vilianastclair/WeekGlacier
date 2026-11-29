@@ -7,15 +7,16 @@ import cnb
 import macos_candidate as mc
 import macos_delta
 import macos_site as site
+import publisher_config as cfg
 
 
 def updater_settings(reports, key):
     for arch, report in reports.items():
         if not mc.native_identity(report):
-            raise ValueError(f"{arch} 缺少受系统验证的 WeekGlass 正式签名和固定账号服务。")
-        cfg = report.get("updater") or {}
-        if (cfg.get("public_ed_key") != key or cfg.get("feed_url") != f"{site.ORIGIN}/updates/macos/{arch}/appcast.xml"
-                or not all(cfg.get(k) is True for k in ("require_signed_feed","verify_before_extraction","installer_xpc"))):
+            raise ValueError(f"{arch} 缺少受系统验证的 {cfg.PRODUCT_NAME} 正式签名和固定账号服务。")
+        cfg_report = report.get("updater") or {}
+        if (cfg_report.get("public_ed_key") != key or cfg_report.get("feed_url") != f"{site.ORIGIN}{cfg.MACOS_UPDATES_PREFIX}/{arch}/appcast.xml"
+                or not all(cfg_report.get(k) is True for k in ("require_signed_feed","verify_before_extraction","installer_xpc"))):
             raise ValueError(f"{arch} 正式包的更新地址、公钥或安装服务与签名频道不一致。")
 
 
@@ -24,8 +25,8 @@ def accepted_upgrade(r, run_id, package_run, build):
             and r.get("candidate_run") == package_run and r.get("previousBuild") == build
             and type(r.get("build")) is int and r["build"] > build
             and all(type(r.get(k)) is int and r[k] > 0 for k in ("pid","previousPid"))
-            and r["pid"] != r["previousPid"] and r.get("application") == "com.viliana.weekglass"
-            and r.get("credentialOwner") == "com.viliana.weekglass.account"
+            and r["pid"] != r["previousPid"] and r.get("application") == cfg.BUNDLE_ID
+            and r.get("credentialOwner") == cfg.MACOS_ACCOUNT_SERVICE
             and r.get("protected_request") == "/v1/me/account"
             and r.get("authorization_after_upgrade") == "none" and r.get("authorization_ui_seen") is False
             and all(r.get(k) is True for k in ("same_bundle_path","sparkle_relaunch","schedule","appearance",
@@ -56,7 +57,7 @@ def upgrade_evidence(api, source, run_id, package_run, commit, build, path):
                 "packages","tooling/scripts/package-macos.sh")
     with tempfile.TemporaryDirectory(dir=path,prefix="upgrade-evidence-") as scratch:
         api.run([gh,"run","download",str(run_id),"--repo",mc.VALIDATION_REPO,"--name",
-                 "WeekGlass macOS upgrade evidence","--dir",scratch],timeout=180)
+                 f"{cfg.PRODUCT_NAME} macOS upgrade evidence","--dir",scratch],timeout=180)
         found = list(Path(scratch).rglob("update-result.json"))
         if len(found) != 1 or not any(Path(scratch).rglob("successor.png")):
             raise ValueError("真实升级运行缺少新版回执或原生窗口截图")
@@ -87,7 +88,7 @@ def github_assets(api, source, spec, files, notes, job):
         # A newly created draft may not be visible in the release list yet.
         with tempfile.TemporaryDirectory(dir=spec["path"],prefix="macos-draft-") as tmp:
             payload = Path(tmp)/"draft.json"
-            api.write_json(payload,dict(tag_name=tag,target_commitish=commit,name=f"WeekGlass {spec['version']} macOS",
+            api.write_json(payload,dict(tag_name=tag,target_commitish=commit,name=f"{cfg.PRODUCT_NAME} {spec['version']} macOS",
                                          body=notes.read_text(encoding="utf-8"),draft=True,prerelease=False,make_latest="false"))
             release = json.loads(api.gh_api("--method","POST",f"repos/{api.REPO}/releases","--input",payload))
         if release.get("tag_name") != tag or release.get("draft") is not True:

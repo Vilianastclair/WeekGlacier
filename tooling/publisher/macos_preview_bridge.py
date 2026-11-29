@@ -14,13 +14,18 @@ import ssl
 import subprocess
 import sys
 
+try:
+    import publisher_config as _cfg
+except ImportError:
+    _cfg = None
+
 HOST = "cloud.viliana.cn"
 HOSTS = Path("/etc/hosts")
-APPCAST = "/updates/macos/arm64/appcast.xml"
-UPGRADE = b"weekglass-preview"
+APPCAST = (_cfg.MACOS_UPDATES_PREFIX if _cfg else "/updates/weekglacier/macos") + "/arm64/appcast.xml"
+UPGRADE = b"weekglacier-preview"
 SWITCH = b"HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: " + UPGRADE + b"\r\n\r\n"
 END = b"\r\n\r\n"
-MARKER = b"# WeekGlass macOS preview "
+MARKER = b"# WeekGlacier macOS preview "
 
 
 def request(root, run):
@@ -46,11 +51,11 @@ def parse_request(path):
 
 
 def route(proof):
-    return "/_weekglass-macos-preview/" + proof[:32]
+    return "/_weekglacier-macos-preview/" + proof[:32]
 
 
 def enclosure(proof, delta=False):
-    return route(proof) + ("/WeekGlass.delta" if delta else "/WeekGlass.dmg")
+    return route(proof) + ("/WeekGlacier.delta" if delta else "/WeekGlacier.dmg")
 
 
 async def copy_stream(reader, writer):

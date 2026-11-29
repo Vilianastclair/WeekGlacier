@@ -16,8 +16,8 @@ import sys
 import tarfile
 import tempfile
 
-ROOT=Path('/srv/weekglass-publication/updates/v1')
-WINDOWS_ROOT = Path('/srv/weekglass/updates/v1')
+ROOT = Path('/srv/weekglass/updates/weekglacier/v1')
+WINDOWS_ROOT = Path('/srv/weekglass/updates/weekglacier/v1')
 WINDOWS_HEAD = 'channels/windows-x64/stable.json'
 WINDOWS_MANIFESTS = 'manifests/windows-x64/stable/'
 WINDOWS_ACTIONS = ('windows-release-preflight', 'windows-release-inventory',
@@ -86,13 +86,14 @@ def references(head_name, head_data, reader):
     platform, channel = head_name.split('/')[1], head_name.split('/')[2][:-5]
     manifest = head['manifest']
     name = 'manifests/{}/{}/{}/{}.json'.format(platform, channel, head['build'], manifest['sha256'])
-    if (head['platform'] != platform or head['channel'] != channel or manifest['path'] != name):
+    if (head.get('kind') != 'weekglacier-channel' or head.get('product') != 'weekglacier'
+            or head['platform'] != platform or head['channel'] != channel or manifest['path'] != name):
         raise ValueError('Invalid channel/manifest relationship')
     manifest_data = reader(name)
     if len(manifest_data) != manifest['size'] or hashlib.sha256(manifest_data).hexdigest() != manifest['sha256']:
         raise ValueError('Channel/manifest integrity mismatch')
     document = payload(manifest_data)
-    if any(document[key] != head[key] for key in ('build', 'version', 'platform', 'channel')):
+    if document.get('product') != 'weekglacier' or any(document[key] != head[key] for key in ('build', 'version', 'platform', 'channel')):
         raise ValueError('Channel/manifest release mismatch')
     result = {head_name: {'sha256': hashlib.sha256(head_data).hexdigest(), 'size': len(head_data)},
               name: {'sha256': manifest['sha256'], 'size': manifest['size']}}
@@ -278,11 +279,11 @@ def prune(request):
             'retained_files': len(keep), 'remote_verified': True}
 
 
-for root in [Path('/srv'), ROOT.parent.parent, ROOT.parent, ROOT]:
+for root in [Path('/srv')] + list(ROOT.parents)[:3][::-1] + [ROOT]:
     if root.is_symlink():
         raise ValueError('Publication root cannot be a symlink')
 if not ROOT.is_dir():
-    raise ValueError('Provision WeekGlass update root first')
+    raise ValueError('Provision WeekGlacier update root first')
 if action == 'windows-release-preflight':
     lock = ROOT / '.publish.lock'
     paths = [ROOT, child(WINDOWS_HEAD).parent, child(WINDOWS_MANIFESTS.rstrip('/') + '/1/' + 'a' * 64 + '.json').parent.parent]
@@ -305,7 +306,7 @@ elif action in ('inventory', 'windows-release-inventory'):
 elif action in ('windows-release-activate', 'windows-release-renew'):
     lock = ROOT / '.publish.lock'
     if not lock.is_file() or lock.is_symlink():
-        raise ValueError('The established WeekGlass release lock is missing')
+        raise ValueError('The established WeekGlacier release lock is missing')
     with lock.open('rb') as handle:
         fcntl.flock(handle, fcntl.LOCK_EX)
         print(json.dumps(upload(windows_release=True, renewal=action == 'windows-release-renew')))

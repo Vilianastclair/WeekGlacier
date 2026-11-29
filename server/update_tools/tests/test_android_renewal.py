@@ -57,14 +57,14 @@ class AndroidRenewal(unittest.TestCase):
         name='objects/{}/{}'.format(desc['sha256'][:2],desc['sha256'])
         p=self.root/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(apk)
         start=s.timestamp(self.now)
-        common=dict(product='weekglass',schema=1,platform='android-arm64',channel='stable',version=version,
+        common=dict(product='weekglacier',schema=1,platform='android-arm64',channel='stable',version=version,
                     build=build,generated_at=start)
         m=dict(common,expires_at=s.timestamp(self.now+timedelta(days=30)),
-               files=[dict(desc,path='weekglass.apk',full=dict(desc,encoding='raw'),patches=[])])
+               files=[dict(desc,path='weekglacier.apk',full=dict(desc,encoding='raw'),patches=[])])
         raw=s.wrap(m,self.key,self.public); desc=descriptor(raw)
         name='{}/{}/{}.json'.format(s.MAN_DIR,build,desc['sha256'])
         p=self.root/name;p.parent.mkdir(parents=True);p.write_bytes(raw)
-        h=dict(common,kind='weekglass-channel',expires_at=s.timestamp(self.now+timedelta(days=7)),
+        h=dict(common,kind='weekglacier-channel',expires_at=s.timestamp(self.now+timedelta(days=7)),
                manifest=dict(desc,path=name))
         return s.identity(h,m),s.wrap(h,self.key,self.public)
 

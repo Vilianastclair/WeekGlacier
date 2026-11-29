@@ -1,10 +1,16 @@
-"""Keep the WeekGlass ICP link on its homepage, with no public security filing."""
+"""Keep the WeekGlacier ICP link on its homepage, with no public security filing."""
 import os
 import re
 from pathlib import Path
 import sys
 import tempfile
 
+try:
+    import publisher_config as _cfg
+except ImportError:
+    _cfg = None
+
+ORIGIN = _cfg.PUBLIC_ORIGIN if _cfg else "https://cloud.viliana.cn"
 SITE = Path("/srv/weekglass-public")
 ICP = '<a class="icp-record" href="https://beian.miit.gov.cn/" rel="noreferrer" target="_blank">赣ICP备2026021155号</a>'
 GROUP = '<nav class="filing-records" aria-label="网站备案">'
@@ -60,7 +66,7 @@ def apply(site, live):
             if live:
                 save(p,after)
                 changed.append((p,before))
-                with urlopen("https://cloud.viliana.cn"+url,timeout=8) as r:
+                with urlopen(ORIGIN+url,timeout=8) as r:
                     page = r.read().decode("utf-8")
                     if NUMBER in page or page.count(ICP)!=int(url=="/"):
                         raise ValueError("unexpected live footer at "+url)

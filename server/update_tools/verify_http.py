@@ -20,8 +20,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 import build_publication as publication
 import weekglass_updates as wg
 
-PUBLIC_ORIGIN = 'https://cloud.viliana.cn/updates/v1/'
-COMPATIBILITY_ORIGIN = 'https://cloud.viliana.cn:8443/updates/v1/'
+PUBLIC_ORIGIN = 'https://cloud.viliana.cn/updates/weekglacier/v1/'
+COMPATIBILITY_ORIGIN = 'https://cloud.viliana.cn:8443/updates/weekglacier/v1/'
 
 
 class SameOriginRedirect(urllib.request.HTTPRedirectHandler):
@@ -181,7 +181,7 @@ def verify_downloads(store, public, bases, origin=PUBLIC_ORIGIN, channel='stable
                         'conditional_304': True, 'range_206': True, 'strong_if_range': True, 'reconstructed': True})
     public_bytes = public.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
     availability = verify_availability(store, public, origin, tuple(bases), channel)
-    return {'schema': 1, 'kind': 'weekglass-public-download-verification', 'verified': True,
+    return {'schema': 1, 'kind': 'weekglacier-public-download-verification', 'verified': True,
             'checked_at': wg.timestamp(now), 'origin': origin, 'key_id': wg.digest(public_bytes),
             'channels': results, 'download_bytes': sum(item['download_bytes'] for item in results), **availability}
 

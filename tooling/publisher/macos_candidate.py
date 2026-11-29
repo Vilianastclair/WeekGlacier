@@ -6,9 +6,10 @@ from pathlib import Path
 import re
 import tempfile
 import macos_delta
+import publisher_config as cfg
 
 
-VALIDATION_REPO = "Vilianastclair/WeekGlass-macOS-validation"
+VALIDATION_REPO = cfg.MACOS_VALIDATION_REPO
 VALIDATION_BRANCH = "ci/macos-validation"
 ARCHES = ("arm64", "x64")
 
@@ -18,7 +19,7 @@ class CandidateError(RuntimeError):
 
 
 def artifact_name(arch, version):
-    return f"WeekGlass-macOS-{arch}-{version}.dmg"
+    return cfg.macos_dmg_name(arch, version)
 
 
 def native_identity(report):
@@ -29,7 +30,7 @@ def native_identity(report):
     from hashlib import sha1
     der = Path(__file__).with_name("macos_native_leaf.der").read_bytes()
     return (proof.get("leaf_sha1","").upper() == sha1(der).hexdigest().upper()
-            and proof.get("vault_id") == "com.viliana.weekglass.account"
+            and proof.get("vault_id") == cfg.MACOS_ACCOUNT_SERVICE
             and re.fullmatch(r"[0-9a-fA-F]{40}",proof.get("vault_cdhash","")) is not None)
 
 
@@ -87,7 +88,7 @@ def prepare(gh, run, run_id, commit, version, build, directory):
         with tempfile.TemporaryDirectory(prefix=f"macos-{arch}-", dir=directory) as temporary:
             staging = Path(temporary)
             run([gh, "run", "download", str(run_id), "--repo", VALIDATION_REPO,
-                 "--name", f"WeekGlass macOS {arch} distribution candidate", "--dir", staging], timeout=300)
+                 "--name", f"{cfg.PRODUCT_NAME} macOS {arch} distribution candidate", "--dir", staging], timeout=300)
             reports[arch] = receipt_for(staging, commit, version, build, arch)
             delta = macos_delta.verify(staging, reports[arch])
             if delta:

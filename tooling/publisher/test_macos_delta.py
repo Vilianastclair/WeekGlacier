@@ -37,9 +37,9 @@ class MacDeltaTest(unittest.TestCase):
         def data(name,content):
             p=root/name;p.write_bytes(content)
             return {'name':name,'bytes':len(content),'digest':'sha256:'+hashlib.sha256(content).hexdigest()}
-        target=data(f'WeekGlass-macOS-{arch}-{version}.dmg',b'A'*100)
+        target=data(f'WeekGlacier-macOS-{arch}-{version}.dmg',b'A'*100)
         patch=data(d.name(arch,old,build),b'D'*patch_size)
-        src={'name':f'WeekGlass-macOS-{arch}-0.22.18.dmg','bytes':89,'digest':'sha256:'+'c'*64}
+        src={'name':f'WeekGlacier-macOS-{arch}-0.22.18.dmg','bytes':89,'digest':'sha256:'+'c'*64}
         report={'version':version,'build':build,'arch':arch,'asset':target}
         row={'schema':1,'format':4,'tool':'Sparkle 2.10.1 BinaryDelta','arch':arch,'target':{'version':version,'build':build,'asset':target},'source':{'version':'0.22.18','build':old,'asset':src},'delta':patch,'reconstruction_verified':True,'target_cdhash':'b'*40,'status':'delta' if patch_size<100 else 'full-is-smaller'}
         (root/d.receipt_name(arch,version)).write_text(json.dumps(row));return row,report
@@ -80,7 +80,26 @@ class MacDeltaTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);row,rep=self.make(root);key=Ed25519PrivateKey.generate()
             raw=sign.appcast(key,archive=root/rep['asset']['name'],url=site.target(rep['version'],'arm64'),version=rep['version'],build=rep['build'],pinned_key=sign.public(key))
-            item=ET.fromstring(raw).find('./channel/item');self.assertIsNone(item.find(site.NS+'deltas'));self.assertIsNotNone(item.find('enclosure'))
+            channel=ET.fromstring(raw).find('./channel')
+            self.assertEqual(channel.findtext('title'),'WeekGlacier')
+            item=channel.find('item')
+            self.assertEqual(item.findtext('title'),'WeekGlacier '+rep['version'])
+            self.assertIsNone(item.find(site.NS+'deltas'));self.assertIsNotNone(item.find('enclosure'))
+
+    def test_macos_sign_and_site_emit_weekglacier_feed_urls_and_branding(self):
+        self.assertEqual(sign.feed_url('arm64'), 'https://cloud.viliana.cn/updates/weekglacier/macos/arm64/appcast.xml')
+        self.assertEqual(sign.feed_url('x64'), 'https://cloud.viliana.cn/updates/weekglacier/macos/x64/appcast.xml')
+        self.assertIn('/assets/weekglacier-mark.png', site.PAGE)
+        self.assertIn('<title>下载 WeekGlacier macOS 版</title>', site.PAGE)
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);key=Ed25519PrivateKey.generate();feeds={}
+            for arch in ('arm64','x64'):
+                _,report=self.make(root,arch)
+                feeds[arch]=sign.appcast(key,archive=root/report['asset']['name'],url=site.target(report['version'],arch),version=report['version'],build=report['build'],pinned_key=sign.public(key))
+            result=site.files(report['version'],report['build'],{a:base64.b64encode(v).decode() for a,v in feeds.items()},b'    location = / {\n',site.BUTTON.encode('utf8'))
+            snippet=result[site.SNIPPET].decode('ascii')
+            self.assertIn('location = /updates/weekglacier/macos/arm64/appcast.xml', snippet)
+            self.assertIn('location = /updates/weekglacier/macos/x64/appcast.xml', snippet)
 
     def test_publisher_stages_four_verified_assets_before_switching_either_feed(self):
         with tempfile.TemporaryDirectory() as temp:

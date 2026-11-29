@@ -8,6 +8,8 @@ import shlex
 import subprocess
 import tempfile
 
+import publisher_config as cfg
+
 HOST_TOOLS = Path(__file__).resolve().parents[2] / 'server/update_tools'
 HOST = HOST_TOOLS / 'android_release_host.py'
 RENEW = HOST_TOOLS / 'android_renew_on_host.py'
@@ -45,10 +47,10 @@ def preflight(api):
 
 def base_file(api, work, lane, route, entry):
     desc = {k: entry[k] for k in ('sha256','size')}
-    if entry['path'] != 'weekglass.apk' or entry['full']['encoding'] != 'raw' or (
+    if entry['path'] != cfg.ANDROID_APK_ENTRY or entry['full']['encoding'] != 'raw' or (
             {k: entry['full'][k] for k in desc} != desc):
         raise ValueError('Android 历史签名清单缺少原始 APK')
-    name = 'WeekGlass-Android-{}-arm64.apk'.format(route['version'])
+    name = cfg.android_apk_name(route['version'])
     # Prefer an existing verified build on this machine. Missing predecessors are
     # reconstructed from the official signed raw object, kept only for this release.
     for path in (work / 'bases' / name,
@@ -104,7 +106,7 @@ def publish(api, version, build, store, baseline):
     if any(not route['active'] for route in after.values()) or not api.same_release(legacy,after['legacy-53']) or not all(
             api.same_release(candidate,after[key]) for key in ('current-client','canonical')):
         raise ValueError('Android 发布后公网频道与批准记录不一致')
-    live, _ = api.live_route(api.ANDROID,{'X-WeekGlass-Version':version,'X-WeekGlass-Build':str(build)},
+    live, _ = api.live_route(api.ANDROID,{cfg.HEADER_VERSION:version,cfg.HEADER_BUILD:str(build)},
                              public,api.wg.utcnow())
     if not api.same_release(live,candidate):
         raise ValueError('新版 Android 设备未获得本次正式签名')

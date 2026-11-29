@@ -1,4 +1,4 @@
-"""Fixed-path Android publication operations for the existing WeekGlass host. Python 3.6."""
+"""Fixed-path Android publication operations for the existing WeekGlacier host. Python 3.6."""
 import base64
 import fcntl
 import grp
@@ -14,7 +14,7 @@ import sys
 import tempfile
 from datetime import datetime, timezone
 
-ROOT = Path('/srv/weekglass/updates/v1')
+ROOT = Path('/srv/weekglass/updates/weekglacier/v1')
 CFG = Path('/etc/weekglass-ota-renew')
 SERVICE = Path('/opt/weekglass-ota-renew/renew_on_host.py')
 UNIT = 'weekglass-ota-renew.service'
@@ -159,7 +159,7 @@ def check_or_activate(module, action, request):
     raw = base64.b64decode(request['head'], validate=True)
     _, _, h, m = module.release(ROOT, module.PIN, 'canonical', now, candidate, raw=raw)
     require(now < min(module.parse(h['expires_at']), module.parse(m['expires_at'])), 'Candidate expired')
-    require(len(m['files']) == 1 and m['files'][0]['path'] == 'weekglass.apk', 'Expected one signed Android APK')
+    require(len(m['files']) == 1 and m['files'][0]['path'] == 'weekglacier.apk', 'Expected one signed Android APK')
     gid = grp.getgrnam('weekglass-ota').gr_gid
     path = CFG / 'approval.json'
     def approve(v):
@@ -183,7 +183,7 @@ def check_or_activate(module, action, request):
 
 def main():
     action = sys.argv[1]
-    require(os.geteuid() == 0, 'Existing WeekGlass host maintenance access is required')
+    require(os.geteuid() == 0, 'Existing WeekGlacier host maintenance access is required')
     request = json.loads(base64.b64decode(sys.argv[2],validate=True).decode()) if len(sys.argv)>2 else {}
     if action == 'install':
         return install(sys.stdin.buffer.read(32769))

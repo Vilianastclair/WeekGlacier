@@ -24,7 +24,7 @@ class PrivateJourney(unittest.TestCase):
         with TemporaryDirectory() as td:
             root=Path(td); proof="a"*64
             key=Ed25519PrivateKey.generate()
-            image=root/"WeekGlass-private-arm64-0.22.19.dmg";image.write_bytes(b"synthetic image")
+            image=root/"WeekGlacier-private-arm64-0.22.19.dmg";image.write_bytes(b"synthetic image")
             out=root/"appcast.xml"
             with patch.object(sign,"signing_key",return_value=key):
                 sign.write_journey_feed(out,proof,image,"0.22.19",68,sign.public(key))
@@ -33,6 +33,6 @@ class PrivateJourney(unittest.TestCase):
             body,footer=out.read_bytes().split(b"<!-- sparkle-signatures:\n")
             key.public_key().verify(base64.b64decode(footer.splitlines()[0].split(b": ")[1]),body)
             item=ET.fromstring(body).find("./channel/item/enclosure")
-            self.assertEqual(item.get("url"),"https://cloud.viliana.cn/_weekglass-macos-preview/"+proof[:32]+"/WeekGlass.dmg")
+            self.assertEqual(item.get("url"),"https://cloud.viliana.cn/_weekglacier-macos-preview/"+proof[:32]+"/WeekGlacier.dmg")
             signature=item.get("{"+sign.NS+"}edSignature")
             key.public_key().verify(base64.b64decode(signature),image.read_bytes())

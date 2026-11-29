@@ -39,7 +39,7 @@ class ReleaseTests(unittest.TestCase):
                      "platform": "windows-x64", "path": self.root, "baseline": {"version": "0.22.6", "build": 55}}
 
     def test_versions_order_and_platform_inventory(self):
-        self.assertEqual(app.client_version("name: weekglass\nversion: 0.22.10+58\n"), ("0.22.10", 58))
+        self.assertEqual(app.client_version("name: weekglacier\nversion: 0.22.10+58\n"), ("0.22.10", 58))
         self.assertTrue(app.new_enough("0.22.10", 58, "0.22.9", 57))
         self.assertFalse(app.new_enough("0.22.10", 57, "0.22.9", 57))
         with self.assertRaises(app.ReleaseError):
@@ -54,8 +54,8 @@ class ReleaseTests(unittest.TestCase):
     def test_windows_runtime_inventory_changes_with_payload(self):
         runtime = self.root / "runtime"
         runtime.mkdir()
-        (runtime / "weekglass.exe").write_bytes(b"client")
-        helper = runtime / "weekglass_updater.exe"
+        (runtime / "weekglacier.exe").write_bytes(b"client")
+        helper = runtime / "weekglacier_updater.exe"
         with self.assertRaisesRegex(app.ReleaseError, "缺少正式运行文件"):
             app.runtime_inventory(runtime)
         helper.write_bytes(b"helper")

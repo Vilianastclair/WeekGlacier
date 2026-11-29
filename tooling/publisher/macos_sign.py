@@ -9,10 +9,13 @@ from xml.etree import ElementTree as ET
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-VAULT = Path.home() / ".weekglass-secure" / "macos-sparkle-ed25519.dpapi"
+import publisher_config as cfg
+
+VAULT = cfg.secure_dir() / "macos-sparkle-ed25519.dpapi"
 NS = "http://www.andymatuschak.org/xml-namespaces/sparkle"
 ARCHES = ("arm64", "x64")
-ORIGIN = "https://cloud.viliana.cn"
+ORIGIN = cfg.PUBLIC_ORIGIN
+UPDATES_PREFIX = cfg.MACOS_UPDATES_PREFIX
 
 
 class Blob(ctypes.Structure):
@@ -48,7 +51,7 @@ def signing_key():
 
 def initialize():
     if not VAULT.parent.is_dir():
-        raise ValueError("需要在既有 WeekGlass 发行账户及其受保护签名目录内初始化。")
+        raise ValueError(f"需要在既有 {cfg.PRODUCT_NAME} 发行账户及其受保护签名目录内初始化。")
     if not VAULT.exists():
         key = Ed25519PrivateKey.generate()
         protected = _protect(key.private_bytes_raw(), True)
@@ -70,7 +73,7 @@ def public(key):
 def feed_url(arch):
     if arch not in ARCHES:
         raise ValueError("未知的 macOS 架构")
-    return f"{ORIGIN}/updates/macos/{arch}/appcast.xml"
+    return f"{ORIGIN}{UPDATES_PREFIX}/{arch}/appcast.xml"
 
 
 def appcast(key, *, archive, url, version, build, pinned_key, delta=None):
@@ -80,9 +83,9 @@ def appcast(key, *, archive, url, version, build, pinned_key, delta=None):
     ET.register_namespace("sparkle", NS)
     root = ET.Element("rss", {"version": "2.0"})
     channel = ET.SubElement(root, "channel")
-    ET.SubElement(channel, "title").text = "WeekGlass"
+    ET.SubElement(channel, "title").text = cfg.PRODUCT_NAME
     item = ET.SubElement(channel, "item")
-    ET.SubElement(item, "title").text = "WeekGlass " + version
+    ET.SubElement(item, "title").text = f"{cfg.PRODUCT_NAME} {version}"
     ET.SubElement(item, f"{{{NS}}}version").text = str(build)
     ET.SubElement(item, f"{{{NS}}}shortVersionString").text = version
     ET.SubElement(item, "enclosure", {"url": url, "type": "application/octet-stream",
@@ -105,7 +108,7 @@ def write_journey_feed(output, proof, archive, version, build, pinned_key):
     """Sign only the dedicated first-party preview enclosure, inside the signer."""
     import re
     from macos_preview import feed_for
-    if (not re.fullmatch("[0-9a-f]{64}", proof) or archive.name != f"WeekGlass-private-arm64-{version}.dmg"):
+    if (not re.fullmatch("[0-9a-f]{64}", proof) or archive.name != f"{cfg.PRODUCT_NAME}-private-arm64-{version}.dmg"):
         raise ValueError("验收请求或私有后继镜像名称无效。")
     output.write_bytes(appcast(signing_key(), archive=archive, url=feed_for(proof),
                                version=version, build=build, pinned_key=pinned_key))
@@ -128,12 +131,12 @@ if __name__ == "__main__":
             parser.error("缺少完整的 macOS 更新源参数")
         from macos_site import target, delta_target
         if not any(a.url == target(a.version, arch) and a.url.endswith("/"+a.archive.name) for arch in ARCHES):
-            parser.error("只能为对应的 WeekGlass 正式附件签发更新源")
+            parser.error(f"只能为对应的 {cfg.PRODUCT_NAME} 正式附件签发更新源")
         arch=next(k for k in ARCHES if a.url==target(a.version,k))
         delta=None
         if a.delta is not None or a.from_build is not None:
             if not (a.delta and a.from_build and 0<a.from_build<a.build
-                    and a.delta.name==f"WeekGlass-macOS-{arch}-{a.from_build}-to-{a.build}.delta"):
+                    and a.delta.name==cfg.macos_delta_name(arch,a.from_build,a.build)):
                 parser.error("差量文件名须与源构建、目标构建和架构一致")
             delta=(a.from_build,a.delta,delta_target(a.version,arch,a.from_build,a.build))
         a.output.write_bytes(appcast(signing_key(), archive=a.archive, url=a.url, version=a.version,

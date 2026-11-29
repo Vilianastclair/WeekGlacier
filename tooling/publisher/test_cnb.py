@@ -13,9 +13,9 @@ import cnb
 
 
 VERSION = "0.22.7"
-NAME = f"WeekGlass-Setup-{VERSION}-Windows-x64.exe"
+NAME = f"WeekGlacier-Setup-{VERSION}-Windows-x64.exe"
 TAG, URL, ENDPOINT = cnb.target(VERSION, NAME)
-BODY = b"official WeekGlass test installer"
+BODY = b"official WeekGlacier test installer"
 EXPECTED = {"bytes": len(BODY), "digest": "sha256:" + sha256(BODY).hexdigest()}
 RELEASE_ID = "test-release-id"
 ASSET = {"name": NAME, "size": len(BODY), "browser_download_url": URL,
@@ -70,7 +70,7 @@ class WorkflowTests(unittest.TestCase):
         self.installer = self.root / NAME
         self.installer.write_bytes(BODY)
         self.notes = self.root / "notes.md"
-        self.notes.write_text("WeekGlass release", encoding="utf-8")
+        self.notes.write_text("WeekGlacier release", encoding="utf-8")
         self.fake = FakeMirror()
         self.enterContext(patch.object(cnb, "authenticate"))
         self.enterContext(patch.object(cnb, "api", side_effect=self.fake.api))

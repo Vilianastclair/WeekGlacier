@@ -27,14 +27,14 @@ class NativeSigningTests(unittest.TestCase):
             d = Path(tmp)
             (d/"MachO").write_bytes(bytes.fromhex("cffaedfe") + struct.pack("<I", 0x100000c))
             (d/"Requirement.bin").write_bytes(s.requirement(s.APP))
-            info = dict(CFBundleIdentifier=s.APP, CFBundleExecutable="WeekGlass", CFBundlePackageType="APPL",
+            info = dict(CFBundleIdentifier=s.APP, CFBundleExecutable="WeekGlacier", CFBundlePackageType="APPL",
                         CFBundleShortVersionString="0.22.12", CFBundleVersion="61")
             ent = {"com.apple.security.app-sandbox": True}
             (d/"Info.plist").write_bytes(plistlib.dumps(info))
             (d/"Entitlements.plist").write_bytes(plistlib.dumps(ent))
             cdhash = bytes(range(20))
             (d/"CodeResources").write_bytes(plistlib.dumps({"files2":{
-                "XPCServices/WeekGlassAccount.xpc": {"cdhash": cdhash}}}))
+                "XPCServices/WeekGlacierAccount.xpc": {"cdhash": cdhash}}}))
             component = {"cdhashes":[cdhash.hex()]}
             def check(**changes):
                 a = dict(d=d, key="app-a-arm64", version="0.22.12+61", approved_entitlements=ent, component=component)

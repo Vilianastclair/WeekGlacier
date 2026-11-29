@@ -33,8 +33,8 @@ def verify_channel(data, public, floor=0, platform='windows-x64', channel='stabl
     public.verify(base64.b64decode(outer['signature'], validate=True), raw)
     payload = json.loads(raw)
     now = now or wg.utcnow()
-    if (payload.get('schema') != 1 or payload.get('kind') != 'weekglass-channel' or
-            payload.get('product') != 'weekglass' or payload.get('platform') != platform or
+    if (payload.get('schema') != 1 or payload.get('kind') != wg.CHANNEL_KIND or
+            payload.get('product') != wg.PRODUCT or payload.get('platform') != platform or
             payload.get('channel') != channel or type(payload.get('build')) is not int or
             payload['build'] < max(1, floor) or not isinstance(payload.get('version'), str) or not payload['version']):
         raise ValueError('Invalid channel identity or rollback')
@@ -128,7 +128,7 @@ def build_publication(target, bases, store, key, version, build, channel='stable
     manifest_hash = wg.digest(data)
     manifest_name = f'manifests/{platform}/{channel}/{build}/{manifest_hash}.json'
     wg.write_atomic(wg.child(store, manifest_name), data)
-    head = {'schema': 1, 'kind': 'weekglass-channel', 'product': 'weekglass',
+    head = {'schema': 1, 'kind': wg.CHANNEL_KIND, 'product': wg.PRODUCT,
             'platform': platform, 'channel': channel, 'version': version, 'build': build,
             'generated_at': wg.timestamp(now), 'expires_at': wg.timestamp(now + timedelta(days=7)),
             'manifest': {'path': manifest_name, 'sha256': manifest_hash, 'size': len(data)}}

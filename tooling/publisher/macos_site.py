@@ -1,4 +1,4 @@
-"""Install WeekGlass's two signed Mac feeds and download links. Server Python 3.6."""
+"""Install WeekGlacier's two signed Mac feeds and download links. Server Python 3.6."""
 import base64
 import json
 import os
@@ -12,11 +12,20 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 from urllib.request import urlopen
 
+try:
+    import publisher_config as _cfg
+except ImportError:
+    _cfg = None
+
 SITE = Path("/srv/weekglass-public")
 VHOST = Path("/etc/nginx/conf.d/weekglass-https.conf")
 SNIPPET = Path("/etc/nginx/weekglass-macos-downloads.inc")
 HOME = SITE / "index.html"
-ORIGIN = "https://cloud.viliana.cn"
+ORIGIN = _cfg.PUBLIC_ORIGIN if _cfg else "https://cloud.viliana.cn"
+CNB_REPO = _cfg.CNB_REPO if _cfg else "viliana-weekglacier/downloads"
+UPDATES_PREFIX = _cfg.MACOS_UPDATES_PREFIX if _cfg else "/updates/weekglacier/macos"
+PRODUCT = _cfg.PRODUCT_NAME if _cfg else "WeekGlacier"
+MARK_ASSET = _cfg.MARK_ASSET_PATH if _cfg else "/assets/weekglacier-mark.png"
 ARCHES = ("arm64", "x64")
 NS = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
 INCLUDE = b"    include /etc/nginx/weekglass-macos-downloads.inc;\n"
@@ -24,26 +33,26 @@ BUTTON = '<a class="button" href="/download/macos">下载 macOS 版 <span aria-h
 PAGE = """<!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>下载 WeekGlass macOS 版</title>
-<link rel="icon" href="/assets/weekglass-mark.png" type="image/png">
+<title>下载 {product} macOS 版</title>
+<link rel="icon" href="{mark}" type="image/png">
 <link rel="stylesheet" href="/assets/weekglass.css?v=20261126-icp">
 </head><body>
-<header class="shell top"><a class="brand" href="/"><img src="/assets/weekglass-mark.png" width="34" height="34" alt="">WeekGlass</a></header>
+<header class="shell top"><a class="brand" href="/"><img src="{mark}" width="34" height="34" alt="">{product}</a></header>
 <main class="shell page">
   <h1>下载 macOS 版</h1>
   <p>在苹果菜单的「关于本机」查看芯片或处理器。</p>
   <nav class="hero-actions" aria-label="选择安装包"><a class="button primary" href="/download/macos-arm64">下载 Apple 芯片版</a><a class="button" href="/download/macos-x64">下载 Intel 版</a></nav>
-  <details><summary>如何安装？</summary><p>打开 DMG，把 WeekGlass 拖入「应用程序」。此版本未经 Apple 公证。如果首次打开时系统提示无法验证开发者，可按<a href="https://support.apple.com/zh-cn/102445">Apple 的说明</a>单独允许 WeekGlass。</p></details>
+  <details><summary>如何安装？</summary><p>打开 DMG，把 {product} 拖入「应用程序」。此版本未经 Apple 公证。如果首次打开时系统提示无法验证开发者，可按<a href="https://support.apple.com/zh-cn/102445">Apple 的说明</a>单独允许 {product}。</p></details>
 </main>
-</body></html>"""
+</body></html>""".format(product=PRODUCT, mark=MARK_ASSET)
 
 
 def target(version, arch):
-    return "https://cnb.cool/viliana-weekglass/downloads/-/releases/download/v{0}/WeekGlass-macOS-{1}-{0}.dmg".format(version, arch)
+    return "https://cnb.cool/{0}/-/releases/download/v{1}/{2}-macOS-{3}-{1}.dmg".format(CNB_REPO, version, PRODUCT, arch)
 
 
 def delta_target(version,arch,previous,build):
-    return target(version,arch).rsplit("/",1)[0] + "/WeekGlass-macOS-{0}-{1}-to-{2}.delta".format(arch,previous,build)
+    return target(version,arch).rsplit("/",1)[0] + "/{0}-macOS-{1}-{2}-to-{3}.delta".format(PRODUCT,arch,previous,build)
 
 
 def files(version, build, feeds, vhost, homepage):
@@ -58,7 +67,7 @@ def files(version, build, feeds, vhost, homepage):
     # Only insert at the live download group; preserve the rest of the page.
     html = homepage.decode("utf-8")
     if BUTTON not in html:
-        pattern = r'(<div class="hero-actions">(?:(?!</div>).)*?href="/download/WeekGlass-Android-arm64.apk"(?:(?!</div>).)*?</a>)(</div>)'
+        pattern = r'(<div class="hero-actions">(?:(?!</div>).)*?href="/download/Week(?:Glacier|Glass)-Android-arm64.apk"(?:(?!</div>).)*?</a>)(</div>)'
         html, n = re.subn(pattern, lambda m:m[1]+BUTTON+m[2], html, flags=re.S)
         if n != 1: raise ValueError("官网现有下载按钮结构已变化")
     html = html.replace("Windows 和 Android", "Windows、Android 和 macOS").replace("日程或彩色、黑白 PDF", "日程文件或黑白周表 PDF")
@@ -87,7 +96,7 @@ def files(version, build, feeds, vhost, homepage):
                 raise ValueError("macOS 差量来源、网址、签名或大小不正确")
         result[path] = data
         snippet += ('location = /download/macos-' + arch + ' {\n    if ($request_method !~ "^(GET|HEAD)$") { return 405; }\n    add_header Cache-Control "no-cache, no-store" always;\n    return 302 "' + target(version,arch) + '";\n}\n')
-        snippet += ('location = /updates/macos/' + arch + '/appcast.xml {\n    default_type application/rss+xml;\n    add_header Cache-Control "no-cache" always;\n    alias ' + str(path) + ';\n}\n')
+        snippet += ('location = ' + UPDATES_PREFIX + '/' + arch + '/appcast.xml {\n    default_type application/rss+xml;\n    add_header Cache-Control "no-cache" always;\n    alias ' + str(path) + ';\n}\n')
     result[SNIPPET] = snippet.encode("ascii")
     return result
 
@@ -132,7 +141,7 @@ def deploy(version, build, feeds):
             for i in range(12):
                 try:
                     for a in ARCHES:
-                        with urlopen(ORIGIN+"/updates/macos/"+a+"/appcast.xml",timeout=8) as r:
+                        with urlopen(ORIGIN+UPDATES_PREFIX+"/"+a+"/appcast.xml",timeout=8) as r:
                             if r.read(8192)!=all_files[SITE/("macos-"+a+".xml")]: raise ValueError("线上更新源内容不同")
                     with urlopen(ORIGIN+"/download/macos",timeout=8) as r:
                         if r.read(8192)!=all_files[SITE/"macos-download.html"]: raise ValueError("下载入口内容不同")
@@ -156,7 +165,7 @@ def deploy(version, build, feeds):
             if SNIPPET in changed or VHOST in changed:
                 subprocess.run(["nginx","-t"],check=True); subprocess.run(["systemctl","reload","nginx"],check=True)
             raise
-        return {"version":version,"build":build,"url":ORIGIN+"/download/macos","feeds":[ORIGIN+"/updates/macos/"+a+"/appcast.xml" for a in ARCHES]}
+        return {"version":version,"build":build,"url":ORIGIN+"/download/macos","feeds":[ORIGIN+UPDATES_PREFIX+"/"+a+"/appcast.xml" for a in ARCHES]}
     finally:
         os.close(lock)
 

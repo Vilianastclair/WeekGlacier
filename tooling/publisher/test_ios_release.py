@@ -40,7 +40,7 @@ class IosReleaseTests(unittest.TestCase):
             dict(tag_name="v1.2.2", draft=False, prerelease=True, assets=[
                 dict(name=ios.filename("1.2.2"), state="uploaded")]),
             dict(tag_name="v9.0.0", draft=False, prerelease=False, assets=[
-                dict(name="WeekGlass-Android-9.0.0-arm64.apk", state="uploaded")]),
+                dict(name="WeekGlacier-Android-9.0.0-arm64.apk", state="uploaded")]),
         ]
         spec = dict(version=self.version, build=self.build, commit=self.commit, tag="v" + self.version)
         with (patch.object(app, "remote_tags", return_value={spec["tag"]: None}),

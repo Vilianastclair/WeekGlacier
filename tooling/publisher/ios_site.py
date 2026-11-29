@@ -14,6 +14,12 @@ from pathlib import Path
 
 import website
 
+try:
+    import publisher_config as _cfg
+except ImportError:
+    _cfg = None
+
+PRODUCT = _cfg.PRODUCT_NAME if _cfg else "WeekGlacier"
 SITE = Path("/srv/weekglass-public")
 HOME = SITE / "index.html"
 PAGE = SITE / "ios-download.html"
@@ -38,8 +44,8 @@ def homepage(data):
 def route(version, build):
     if not re.fullmatch(website.VERSION, version) or type(build) is not int or build < 1:
         raise ValueError("iOS 版本或构建号无效")
-    target = website.CNB + "v{0}/WeekGlass-iOS-{0}-arm64-unsigned.ipa".format(version)
-    snippet = ("# WeekGlass iOS build {}\n".format(build)
+    target = website.CNB + "v{0}/{1}-iOS-{0}-arm64-unsigned.ipa".format(version, PRODUCT)
+    snippet = ("# {0} iOS build {1}\n".format(PRODUCT, build)
                + "location = /download/ios { default_type text/html; charset utf-8; add_header Cache-Control no-cache always; alias /srv/weekglass-public/ios-download.html; }\n"
                + 'location = /download/ios-ipa {\n    add_header Cache-Control "no-cache, no-store" always;\n    return 302 "' + target + '";\n}\n')
     return target, snippet.encode("ascii")
@@ -71,7 +77,7 @@ def deploy(version, build, page):
                            else (path.read_bytes(), path.stat()) if path.exists() else (None, default_meta))
         old = saved[SNIPPET][0]
         if old is not None:
-            prev = re.match(rb"^# WeekGlass iOS build ([1-9][0-9]*)\n", old)
+            prev = re.match(rb"^# Week(?:Glacier|Glass) iOS build ([1-9][0-9]*)\n", old)
             if not prev or int(prev[1]) > build or (int(prev[1]) == build and old != snippet):
                 raise ValueError("已有 iOS 发行版本更新或同一构建号内容不同")
         written = []
@@ -124,7 +130,7 @@ def switch(version, build):
         archive.writestr("__main__.py", entry)
         for module in (sys.modules[__name__], website):
             archive.write(module.__file__, module.__name__ + ".py")
-    command = "set -eu; umask 077; t=$(mktemp /tmp/weekglass-ios.XXXXXXXX); trap 'rm -f \"$t\"' EXIT; cat > \"$t\"; python3 \"$t\""
+    command = "set -eu; umask 077; t=$(mktemp /tmp/weekglacier-ios.XXXXXXXX); trap 'rm -f \"$t\"' EXIT; cat > \"$t\"; python3 \"$t\""
     proc = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o",
                            "ConnectTimeout=12", "wuhan", command], input=payload.getvalue(),
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=100)

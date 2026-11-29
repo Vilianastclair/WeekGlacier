@@ -1,4 +1,4 @@
-"""Sign the sealed Mach-O from one approved private WeekGlass CI run on Windows."""
+"""Sign the sealed Mach-O from one approved private WeekGlacier CI run on Windows."""
 import argparse
 import hashlib
 import json
@@ -12,17 +12,19 @@ import time
 
 from cryptography.hazmat.primitives.serialization import Encoding, pkcs7
 
-REPO = "Vilianastclair/WeekGlass-macOS-validation"
+import publisher_config as cfg
+
+REPO = cfg.MACOS_VALIDATION_REPO
 BRANCH = "ci/macos-validation"
 WORKFLOW = ".github/workflows/macos-verification.yml"
-APP = "com.viliana.weekglass"
+APP = cfg.BUNDLE_ID
 LEAF = "942a2793eb98f519a4d23e5626c96d2eed0fa03c"
 DER = Path(__file__).with_name("macos_native_leaf.der")
 COMPONENTS = Path(__file__).with_name("macos_native_components.json")
 ROOT = Path(__file__).resolve().parents[3]
 JOBS = ROOT / "development/.release-jobs/macos-native-signing"
 FROZEN = ROOT / "release/macos-native-components/v1"
-TOOLS = Path("C:/WeekGlassToolchain")
+TOOLS = cfg.toolchain_dir()
 GH = TOOLS / "github-cli/gh.exe"
 RC = TOOLS / "rcodesign/0.29.0/apple-codesign-0.29.0-x86_64-pc-windows-msvc/rcodesign.exe"
 KEYS = {p + "-" + a for p in ("xpc", "app", "app-a", "app-b") for a in ("arm64", "x64")}
@@ -98,12 +100,12 @@ def validate_request(d, key, version, approved_entitlements, component):
     ent = plistlib.loads((d / "Entitlements.plist").read_bytes())
     resources = plistlib.loads((d / "CodeResources").read_bytes())
     require(info["CFBundleIdentifier"] == ident and
-            info["CFBundleExecutable"] == "WeekGlass" and info["CFBundlePackageType"] == "APPL", "原生产品身份与请求不匹配")
+            info["CFBundleExecutable"] == cfg.PRODUCT_NAME and info["CFBundlePackageType"] == "APPL", "原生产品身份与请求不匹配")
     require((d / "Requirement.bin").read_bytes() == requirement(ident), "designated requirement 与本机证书或标识不匹配")
     require(key.split("-")[-1] in architectures(d / "MachO"), "请求缺少指定 CPU 架构")
     require(isinstance(resources.get("files2"), dict), "原生资源封印不完整")
     require(f"{info['CFBundleShortVersionString']}+{info['CFBundleVersion']}" == version, "主应用版本或构建号不匹配")
-    nested = resources["files2"].get("XPCServices/WeekGlassAccount.xpc", {})
+    nested = resources["files2"].get(f"XPCServices/{cfg.MACOS_XPC_NAME}", {})
     require(isinstance(nested, dict) and isinstance(nested.get("cdhash"), bytes)
             and nested["cdhash"].hex() in component["cdhashes"], "外层封印未包含已固定的 XPC")
     require(plistlib.dumps(ent, sort_keys=True) == plistlib.dumps(approved_entitlements, sort_keys=True), "签名权限与项目配置不符")
@@ -163,7 +165,7 @@ def publish(tag, commit, files):
         if "release not found" not in str(error).lower():
             raise
         cmd([GH, "release", "create", tag, "--repo", REPO, "--target", commit, "--prerelease",
-             "--latest=false", "--title", "WeekGlass 原生签名交接", "--notes", "仅供此私有构建运行取回已签组件。"])
+             "--latest=false", "--title", f"{cfg.PRODUCT_NAME} 原生签名交接", "--notes", "仅供此私有构建运行取回已签组件。"])
         rel = view()
     require(rel["isPrerelease"] and not rel["isDraft"] and rel["targetCommitish"] == commit,
             "私有签名附件标签的来源不同")
@@ -205,8 +207,8 @@ def deliver(source, run_id, keys, successor=None, commit=None):
             publish(tag, commit, files)
             print(f"{key}: {tag}，已复用固定签名组件")
             continue
-        artifact = next((a for a in artifacts if not a["expired"] and a["name"] == f"WeekGlass native request {key}"), None)
-        require(artifact, f"此运行尚未提供 WeekGlass native request {key}")
+        artifact = next((a for a in artifacts if not a["expired"] and a["name"] == f"{cfg.PRODUCT_NAME} native request {key}"), None)
+        require(artifact, f"此运行尚未提供 {cfg.PRODUCT_NAME} native request {key}")
         provenance = {"repo": REPO, "run": run_id, "commit": commit, "artifact": artifact["id"], "key": key}
         slot = run_dir / key
         receipt = slot / "receipt.json"
@@ -250,7 +252,7 @@ def wait_for_run(source, run_id, keys, successor, minutes):
         require(eligible(run, commit), "已指定的构建结束、重跑或更换了来源，签名已停止")
         latest = api(f"actions/runs/{run_id}/artifacts?per_page=100")["artifacts"]
         found = {a["name"] for a in latest if not a["expired"]}
-        ready = [key for key in pending if f"WeekGlass native request {key}" in found]
+        ready = [key for key in pending if f"{cfg.PRODUCT_NAME} native request {key}" in found]
         if ready:
             deliver(source, run_id, ready, successor, commit)
             pending = [k for k in pending if k not in ready]
@@ -261,7 +263,7 @@ def wait_for_run(source, run_id, keys, successor, minutes):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="为指定私有运行签发 WeekGlass 原生组件")
+    parser = argparse.ArgumentParser(description=f"为指定私有运行签发 {cfg.PRODUCT_NAME} 原生组件")
     parser.add_argument("--source", type=Path, help="所批准提交的本地源码工作区")
     parser.add_argument("--run", type=int)
     parser.add_argument("--key", choices=sorted(KEYS), action="append")

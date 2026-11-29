@@ -5,7 +5,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$taskName = 'WeekGlass Windows Update Renewal'
+$taskName = 'WeekGlacier Windows Update Renewal'
 $project = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
 if (-not $PythonPath) {
     $PythonPath = Join-Path $project '..\.venv-updates\Scripts\python.exe'
@@ -67,7 +67,7 @@ try {
         Trigger = @($periodic, $signIn)
         Principal = $principal
         Settings = New-ScheduledTaskSettingsSet @settingsOptions
-        Description = 'Renew the approved Windows stable update metadata.'
+        Description = 'Renew the approved WeekGlacier Windows stable update metadata.'
         Force = $true
     }
     Register-ScheduledTask @taskOptions | Out-Null

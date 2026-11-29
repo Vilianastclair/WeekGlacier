@@ -8,6 +8,7 @@ import macos_candidate
 import macos_native_sign
 import macos_preview
 import macos_sign
+import publisher_config as cfg
 import release
 
 
@@ -52,13 +53,13 @@ def deliver(source, fixture, journey):
         root = Path(slot)
         def artifact(run, name, target):
             release.run([gh,"run","download",str(run),"--repo",repo,"--name",name,"--dir",target],timeout=180)
-        artifact(journey, "WeekGlass private preview request", root/"request")
+        artifact(journey, f"{cfg.PRODUCT_NAME} private preview request", root/"request")
         request = root/"request"/"request.json"
         info = macos_preview.parse_request(request)
         if info["run"] != str(journey):
             raise ValueError("私有投递请求不是由指定运行发出。")
-        artifact(package, "WeekGlass private successor arm64", root/"successor")
-        image = root/"successor"/f"WeekGlass-private-arm64-{dst}.dmg"
+        artifact(package, f"{cfg.PRODUCT_NAME} private successor arm64", root/"successor")
+        image = root/"successor"/f"{cfg.PRODUCT_NAME}-private-arm64-{dst}.dmg"
         if not image.is_file() or image.is_symlink():
             raise ValueError("指定构建缺少其普通签名的 Apple Silicon 后继镜像。")
         if not journey_matches(get_run(journey), test_commit, build):

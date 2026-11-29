@@ -17,8 +17,8 @@ BUILD = 57
 class MacOSCandidateTests(unittest.TestCase):
     def test_release_requires_the_same_disk_image_and_an_uninterrupted_account(self):
         r = dict(journey_run=23, candidate_run=22, previousBuild=61, build=62,
-                 previousPid=34, pid=36, application="com.viliana.weekglass",
-                 credentialOwner="com.viliana.weekglass.account", protected_request="/v1/me/account",
+                 previousPid=34, pid=36, application="com.viliana.weekglacier",
+                 credentialOwner="com.viliana.weekglacier.account", protected_request="/v1/me/account",
                  authorization_after_upgrade="none", authorization_ui_seen=False)
         r.update(dict.fromkeys(("same_bundle_path","sparkle_relaunch","schedule","appearance","plannerFrame",
                                 "sameAccountAndDevice","authenticatedAccountRequest","baseline_label","successor_label"), True))

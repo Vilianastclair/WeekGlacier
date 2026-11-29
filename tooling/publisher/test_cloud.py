@@ -31,7 +31,7 @@ def wire(index, store, expected):
 
 class CloudTests(unittest.TestCase):
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory(prefix='weekglass-cloud-test-')
+        temporary = tempfile.TemporaryDirectory(prefix='weekglacier-cloud-test-')
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.key = Ed25519PrivateKey.generate()
@@ -40,12 +40,12 @@ class CloudTests(unittest.TestCase):
         self.candidate = self.root / 'candidate'
         self.first = self.root / 'first'
         self.first.mkdir()
-        (self.first / 'weekglass_updater.exe').write_bytes(b'helper executable fixture')
+        (self.first / 'weekglacier_updater.exe').write_bytes(b'helper executable fixture')
         payload = random.Random(55).randbytes(65536)
-        (self.first / 'weekglass.exe').write_bytes(payload + b'1')
+        (self.first / 'weekglacier.exe').write_bytes(payload + b'1')
         self.next = self.root / 'next'
         shutil.copytree(self.first, self.next)
-        (self.next / 'weekglass.exe').write_bytes(payload + b'2')
+        (self.next / 'weekglacier.exe').write_bytes(payload + b'2')
         cloud.signed.build_publication(self.first, [], self.old, self.key, '0.22.6', 55)
         self.old_head = self.old / cloud.signed.channel_path()
         self.old_desc = cloud.describe(self.old_head.read_bytes())
@@ -66,7 +66,7 @@ class CloudTests(unittest.TestCase):
 
     def remote(self, action, data=b''):
         source = cloud.ssh.REMOTE_SCRIPT.replace(
-            "WINDOWS_ROOT = Path('/srv/weekglass/updates/v1')", f'WINDOWS_ROOT = Path({str(self.old)!r})')
+            "WINDOWS_ROOT = Path('/srv/weekglass/updates/weekglacier/v1')", f'WINDOWS_ROOT = Path({str(self.old)!r})')
         fake_fcntl = types.SimpleNamespace(LOCK_EX=2, flock=lambda *args: None)
         stdout = io.StringIO()
         with patch.dict(sys.modules, {'fcntl': fake_fcntl}), patch.object(sys, 'argv', ['helper', action]), \
@@ -83,9 +83,23 @@ class CloudTests(unittest.TestCase):
         later, _, _, _ = self.build()
         self.assertTrue(later['reused'])
         self.assertEqual(first['candidate'], later['candidate'])
-        (self.next / 'weekglass.exe').write_bytes(b'unrelated replacement')
+        (self.next / 'weekglacier.exe').write_bytes(b'unrelated replacement')
         with self.assertRaisesRegex(ValueError, '已有本地'):
             self.build()
+
+    def test_windows_build_requires_both_weekglacier_executables(self):
+        missing_main = self.root / 'missing-main'
+        missing_main.mkdir()
+        (missing_main / 'weekglacier_updater.exe').write_bytes(b'helper')
+        with patch.object(cloud, 'public_key', return_value=self.public):
+            with self.assertRaisesRegex(ValueError, 'weekglacier.exe'):
+                cloud.build_candidate(cloud.WINDOWS, '0.22.7', 56, missing_main, self.candidate, self.baseline)
+        missing_updater = self.root / 'missing-updater'
+        missing_updater.mkdir()
+        (missing_updater / 'weekglacier.exe').write_bytes(b'main')
+        with patch.object(cloud, 'public_key', return_value=self.public):
+            with self.assertRaisesRegex(ValueError, 'weekglacier_updater.exe'):
+                cloud.build_candidate(cloud.WINDOWS, '0.22.7', 56, missing_updater, self.candidate, self.baseline)
 
     def test_version_and_build_must_both_advance(self):
         for version, build in [('0.22.6', 56), ('0.22.7', 55), ('0.9.99', 56)]:
@@ -174,7 +188,7 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(signature['head'], cloud.describe(self.old_head.read_bytes()))
         self.assertTrue((self.old / self.old_release['manifest']['path']).exists())
         forged = {**self.old_manifest, 'files': [{**entry, 'sha256': 'b' * 64} if
-                                                 entry['path'] == 'weekglass.exe' else entry
+                                                 entry['path'] == 'weekglacier.exe' else entry
                                                  for entry in self.old_manifest['files']]}
         live = cloud.signed.verify_channel(self.old_head.read_bytes(), self.public)
         _, docs = cloud.renewal_documents(live, forged, self.key, now + timedelta(seconds=1))

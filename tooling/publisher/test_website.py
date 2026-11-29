@@ -8,11 +8,11 @@ import website
 
 
 def windows(version):
-    return website.CNB + "v{}/WeekGlass-Setup-{}-Windows-x64.exe".format(version, version)
+    return website.CNB + "v{}/WeekGlacier-Setup-{}-Windows-x64.exe".format(version, version)
 
 
 def android(version):
-    return website.CNB + "v{}/WeekGlass-Android-{}-arm64.apk".format(version, version)
+    return website.CNB + "v{}/WeekGlacier-Android-{}-arm64.apk".format(version, version)
 
 
 OLD = windows("0.22.2")
@@ -28,12 +28,16 @@ VHOST = ("""server {{
         return 302 "{}";
     }}
 
+    location = /download/WeekGlacier-Android-arm64.apk {{
+        return 302 "{}";
+    }}
+
     location = /download/WeekGlass-Android-arm64.apk {{
         return 302 "{}";
     }}
     location /account {{ proxy_pass http://account; }}
 }}
-""".format(OLD, OLD, ANDROID)).encode("ascii")
+""".format(OLD, OLD, ANDROID, ANDROID)).encode("ascii")
 TARGET_COMMENT, TARGET_ROUTE = VHOST.split(b"location = /download/windows")
 PROPOSED = TARGET_COMMENT + b"location = /download/windows" + TARGET_ROUTE.replace(OLD.encode(), NEW.encode())
 
@@ -64,6 +68,11 @@ class WebsiteTests(unittest.TestCase):
         state,(start,end) = website._config(VHOST,"android_target")
         self.assertEqual(state,BASE)
         self.assertEqual(VHOST[start:end],ANDROID.encode())
+        updated = website._apply_switch(VHOST, "android_target", target)
+        self.assertEqual(website._config(updated)[0], {**BASE, "android_target": target})
+        self.assertIn(b'location = /download/WeekGlacier-Android-arm64.apk', updated)
+        self.assertIn(b'location = /download/WeekGlass-Android-arm64.apk', updated)
+        self.assertEqual(updated.count(target.encode()), 2)
         with patch.object(website, "_ssh") as ssh:
             website.switch("0.22.11", target, EXPECTED, BASE)
             ssh.assert_called_once_with("switch",["0.22.11",target,EXPECTED,BASE])
@@ -73,6 +82,35 @@ class WebsiteTests(unittest.TestCase):
         ]) as http:
             self.assertEqual(website._public_range(target,EXPECTED)["range_status"],206)
             self.assertEqual(http.call_args_list[0].args[0],website.ORIGIN+website.ANDROID)
+
+    def test_android_emits_both_canonical_and_legacy_302_alias(self):
+        target = android("1.0.0")
+        rendered = website.android_download_locations(target)
+        self.assertIn("location = /download/WeekGlacier-Android-arm64.apk {", rendered)
+        self.assertIn("location = /download/WeekGlass-Android-arm64.apk {", rendered)
+        self.assertEqual(rendered.count(f'return 302 "{target}";'), 2)
+        # If a vhost only has the canonical Android block, switching emits the legacy alias too.
+        without_legacy = ("""server {{
+    location = /download/windows {{
+        return 302 "{}";
+    }}
+    location = /download/WeekGlacier-Android-arm64.apk {{
+        return 302 "{}";
+    }}
+}}
+""".format(OLD, ANDROID)).encode("ascii")
+        emitted = website._apply_switch(without_legacy, "android_target", target)
+        self.assertEqual(website._config(emitted)[0], {**BASE, "android_target": target})
+        self.assertIn(b"location = /download/WeekGlacier-Android-arm64.apk", emitted)
+        self.assertIn(b"location = /download/WeekGlass-Android-arm64.apk", emitted)
+        self.assertEqual(emitted.count(target.encode()), 2)
+        # Mismatched legacy alias is rejected by _config.
+        mismatched = VHOST.replace(
+            b'location = /download/WeekGlass-Android-arm64.apk {\n        return 302 "' + ANDROID.encode(),
+            b'location = /download/WeekGlass-Android-arm64.apk {\n        return 302 "' + target.encode(),
+        )
+        with self.assertRaisesRegex(website.WebsiteError, "新旧 Android 下载目标不一致"):
+            website._config(mismatched)
 
     def test_public_api_rejects_bad_inputs_before_ssh(self):
         with patch.object(website, "_ssh") as ssh:

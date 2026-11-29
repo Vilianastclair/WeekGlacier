@@ -3,13 +3,14 @@ from hashlib import file_digest
 import json
 from pathlib import Path
 import re
+import publisher_config as cfg
 VERSION=r'(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}'
 def require(ok,message):
     if not ok:raise ValueError(message)
 def digest_ok(a):
     return isinstance(a,dict) and type(a.get('bytes')) is int and a['bytes']>0 and isinstance(a.get('digest'),str) and re.fullmatch('sha256:[0-9a-f]{64}',a['digest']) is not None
-def receipt_name(arch,version):return f'WeekGlass-macOS-{arch}-{version}-delta.json'
-def name(arch,old,new):return f'WeekGlass-macOS-{arch}-{old}-to-{new}.delta'
+def receipt_name(arch,version):return cfg.macos_delta_receipt_name(arch,version)
+def name(arch,old,new):return cfg.macos_delta_name(arch,old,new)
 def verify(path,report):
     arch=report['arch'];version=report['version'];build=report['build']
     file=path/receipt_name(arch,version)
@@ -20,7 +21,7 @@ def verify(path,report):
         require(row.get('source') is None and 'delta' not in row,'首发回执有意外的来源或补丁')
         return row
     src=row.get('source') or {};old=src.get('build')
-    require(type(old) is int and 0<old<build and re.fullmatch(VERSION,str(src.get('version'))) and digest_ok(src.get('asset')) and src['asset']['name']==f'WeekGlass-macOS-{arch}-{src["version"]}.dmg','差量来源不属于此架构的旧正式包')
+    require(type(old) is int and 0<old<build and re.fullmatch(VERSION,str(src.get('version'))) and digest_ok(src.get('asset')) and src['asset']['name']==cfg.macos_dmg_name(arch,src["version"]),'差量来源不属于此架构的旧正式包')
     item=row.get('delta')
     require(digest_ok(item) and item.get('name')==name(arch,old,build) and row.get('reconstruction_verified') is True and re.fullmatch('[0-9a-f]{40}',str(row.get('target_cdhash'))),'差量缺少原生重建和签名验证')
     patch=path/item['name']
@@ -34,7 +35,7 @@ def previous(releases,version):
     for r in releases:
         tag=r['tag_name']
         if r['draft'] or r['prerelease'] or not re.fullmatch('v'+VERSION,tag) or tup(tag[1:])>=tup(version):continue
-        v=tag[1:];a={x['name']:x for x in r['assets']};names={k:f'WeekGlass-macOS-{k}-{v}.dmg' for k in ('arm64','x64')}
+        v=tag[1:];a={x['name']:x for x in r['assets']};names={k:cfg.macos_dmg_name(k,v) for k in ('arm64','x64')}
         if all(n in a for n in names.values()):
             found.append((tup(v),v,{k:a[n] for k,n in names.items()}))
     return max(found,key=lambda r:r[0]) if found else None

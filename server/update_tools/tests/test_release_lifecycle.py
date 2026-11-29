@@ -37,8 +37,8 @@ class ReleaseLifecycleTests(unittest.TestCase):
         self.windows_new.mkdir()
         for directory in (self.windows_old, self.windows_new):
             (directory / 'shared.dll').write_bytes(seed[:4000])
-        (self.windows_old / 'weekglass.exe').write_bytes(seed)
-        (self.windows_new / 'weekglass.exe').write_bytes(seed[:4000] + b'new binary' + seed[4010:])
+        (self.windows_old / 'weekglacier.exe').write_bytes(seed)
+        (self.windows_new / 'weekglacier.exe').write_bytes(seed[:4000] + b'new binary' + seed[4010:])
         self.apk_old, self.apk_new = self.root / 'old.apk', self.root / 'new.apk'
         self.apk_old.write_bytes(seed * 2)
         self.apk_new.write_bytes(seed[:1000] + b'new apk' + seed[1007:] + seed)
@@ -54,7 +54,7 @@ class ReleaseLifecycleTests(unittest.TestCase):
 
     def helper(self, action, wire=b'', root=None):
         root = root or self.store
-        source = remote.REMOTE_SCRIPT.replace("ROOT=Path('/srv/weekglass-publication/updates/v1')", f'ROOT=Path({str(root)!r})')
+        source = remote.REMOTE_SCRIPT.replace("ROOT = Path('/srv/weekglass/updates/weekglacier/v1')", f'ROOT = Path({str(root)!r})')
         stdin = io.TextIOWrapper(io.BytesIO(wire), encoding='utf-8')
         stdout = io.StringIO()
         fcntl = types.SimpleNamespace(LOCK_EX=2, flock=lambda *args: None)
@@ -90,14 +90,14 @@ class ReleaseLifecycleTests(unittest.TestCase):
     def test_android_direct_apk_raw_and_delta_roundtrip(self):
         head, manifest, _ = pub.verify_publication(self.store, self.public, platform='android-arm64')
         record = manifest['files'][0]
-        self.assertEqual(record['path'], 'weekglass.apk')
+        self.assertEqual(record['path'], 'weekglacier.apk')
         self.assertEqual(record['full'], {'encoding': 'raw', 'sha256': record['sha256'], 'size': record['size']})
         self.assertEqual(len(record['patches']), 1)
         self.assertLess(record['patches'][0]['size'], record['full']['size'])
         destination = self.root / 'reconstructed'
         wg.reconstruct((self.store / head['manifest']['path']).read_bytes(), self.public,
                        self.apk_old, self.store, destination, platform='android-arm64')
-        self.assertEqual((destination / 'weekglass.apk').read_bytes(), self.apk_new.read_bytes())
+        self.assertEqual((destination / 'weekglacier.apk').read_bytes(), self.apk_new.read_bytes())
 
     def test_android_rejects_extra_files_and_compressed_apk(self):
         with self.assertRaises(ValueError):

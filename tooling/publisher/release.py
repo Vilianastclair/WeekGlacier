@@ -1,4 +1,4 @@
-"""WeekGlass release workflow. Run from the publisher checkout, not from a client build directory."""
+"""WeekGlacier release workflow. Run from the publisher checkout, not from a client build directory."""
 from __future__ import annotations
 
 import argparse
@@ -20,9 +20,10 @@ from urllib.request import Request, urlopen
 
 import cnb
 import macos_candidate
+import publisher_config as cfg
 import website
 
-REPO = "Vilianastclair/WeekGlass"
+REPO = cfg.GITHUB_REPO
 REMOTE = f"https://github.com/{REPO}.git"
 API = f"https://api.github.com/repos/{REPO}"
 TAG_PATTERN = r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
@@ -114,12 +115,12 @@ def version_tuple(version):
 
 def artifact_name(platform, version):
     if platform == "windows-x64":
-        return f"WeekGlass-Setup-{version}-Windows-x64.exe"
-    return f"WeekGlass-Android-{version}-arm64.apk"
+        return cfg.windows_installer_name(version)
+    return cfg.android_apk_name(version)
 
 
 def get_public_json(url):
-    req = Request(url, headers={"User-Agent": "WeekGlass-Publisher",
+    req = Request(url, headers={"User-Agent": cfg.USER_AGENT,
                                 "Accept": "application/vnd.github+json",
                                 "X-GitHub-Api-Version": "2022-11-28"})
     with urlopen(req, timeout=25) as response:
@@ -162,7 +163,7 @@ def remote_tags(source, *tags):
 
 
 def cloud_python():
-    configured = os.environ.get("WEEKGLASS_UPDATE_PYTHON")
+    configured = cfg.env("WEEKGLACIER_UPDATE_PYTHON", "WEEKGLASS_UPDATE_PYTHON")
     if configured:
         return Path(configured)
     own_venv = ROOT / ".venv-updates/Scripts/python.exe"
@@ -339,7 +340,7 @@ def runtime_inventory(root):
                 raise ReleaseError(f"更新载荷包含重定向文件：{entry}")
             if name in files:
                 inventory[entry.relative_to(root).as_posix()] = integrity(entry)
-    if "weekglass.exe" not in inventory or "weekglass_updater.exe" not in inventory:
+    if cfg.WINDOWS_EXE_NAME not in inventory or cfg.WINDOWS_UPDATER_NAME not in inventory:
         raise ReleaseError("Windows 更新载荷缺少正式运行文件。")
     return inventory
 
@@ -355,7 +356,7 @@ def prepare(source, spec, job):
     build_dir = path / "package"
     require_direct_child(build_dir, path)
     installer = build_dir / artifact_name(spec["platform"], spec["version"])
-    target = (build_dir / f"WeekGlass-Windows-x64-{spec['version']}"
+    target = (build_dir / cfg.windows_runtime_dir_name(spec['version'])
               if spec["platform"] == "windows-x64" else installer)
     if job.get("asset"):
         if not installer.is_file() or integrity(installer) != job["asset"] or not target.exists():
@@ -379,13 +380,13 @@ def prepare(source, spec, job):
 
 
 def gh_executable():
-    configured = os.environ.get("WEEKGLASS_GH")
+    configured = cfg.env("WEEKGLACIER_GH", "WEEKGLASS_GH")
     if configured:
         return Path(configured)
     found = shutil.which("gh")
     if found:
         return Path(found)
-    return Path(os.environ.get("WEEKGLASS_TOOLCHAIN_HOME", r"C:\WeekGlassToolchain")) / "github-cli/gh.exe"
+    return cfg.toolchain_dir() / "github-cli/gh.exe"
 
 
 def gh_api(*args):
@@ -401,7 +402,7 @@ def github_preflight():
             raise
         raise ReleaseError(f"GitHub CLI 未通过登录检查。先运行：& '{gh}' auth login --hostname github.com") from exc
     if gh_api(f"repos/{REPO}", "--jq", ".permissions.push").strip() != "true":
-        raise ReleaseError("当前 GitHub CLI 登录没有 WeekGlass 仓库的写权限。")
+        raise ReleaseError(f"当前 GitHub CLI 登录没有 {cfg.PRODUCT_NAME} 仓库的写权限。")
 
 
 def push_tag(source, spec, *, dry_run=False):
@@ -466,7 +467,7 @@ def verify_download(tag, installer, expected, *, prerelease=False):
     if release["draft"] or release["prerelease"] is not prerelease or not verify_asset(release, installer, expected):
         raise ReleaseError("GitHub 尚未提供指定发行类型的安装包。")
     asset = next(a for a in release["assets"] if a["name"] == installer.name)
-    req = Request(asset["browser_download_url"], method="HEAD", headers={"User-Agent": "WeekGlass-Publisher"})
+    req = Request(asset["browser_download_url"], method="HEAD", headers={"User-Agent": cfg.USER_AGENT})
     with urlopen(req, timeout=30) as response:
         if response.status != 200 or int(response.headers.get("Content-Length", -1)) != expected["bytes"]:
             raise ReleaseError("公开下载链接未返回完整安装包的长度。")
@@ -488,7 +489,7 @@ def expected_redirect_bytes(installer, expected):
 def prepare_github(source, spec, job, installer, notes):
     path, tag = spec["path"], spec["tag"]
     preview = spec.get("prerelease", False)
-    title = spec.get("title", f"WeekGlass {spec['version']}")
+    title = spec.get("title", f"{cfg.PRODUCT_NAME} {spec['version']}")
     if remote_tags(source, tag)[tag] != spec["commit"]:
         push_tag(source, spec)
     if remote_tags(source, tag)[tag] != spec["commit"]:
@@ -694,7 +695,7 @@ def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(description="WeekGlass 发布脚本")
+    parser = argparse.ArgumentParser(description=f"{cfg.PRODUCT_NAME} 发布脚本")
     parser.add_argument("action", choices=("plan", "prepare", "publish", "publish-download"))
     parser.add_argument("--platform", choices=(*PLATFORMS, "macos", "ios"), required=True)
     parser.add_argument("--source", type=Path, help="Git 工作区路径，默认使用目标平台的开发工作区")

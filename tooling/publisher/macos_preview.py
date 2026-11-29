@@ -1,4 +1,4 @@
-"""Open and retire one private WeekGlass macOS update lane."""
+"""Open and retire one private WeekGlacier macOS update lane."""
 import argparse
 from contextlib import contextmanager
 import json
@@ -21,8 +21,8 @@ SSH = ["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "C
 TTL = 1500
 NS = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
 SIGNATURE = r"[A-Za-z0-9+/]{86}=="
-DOWNLOAD_LOG = """log_format weekglass_mac_preview_download '$status $body_bytes_sent';
-map $request_method $weekglass_mac_preview_get {
+DOWNLOAD_LOG = """log_format weekglacier_mac_preview_download '$status $body_bytes_sent';
+map $request_method $weekglacier_mac_preview_get {
     default 0;
     GET 1;
 }
@@ -32,7 +32,7 @@ map $request_method $weekglass_mac_preview_get {
 def staging(run):
     if not re.fullmatch(r"[1-9][0-9]{0,19}", run):
         raise ValueError("验收运行编号无效")
-    return Path("/run/weekglass-mac-preview-" + run)
+    return Path("/run/weekglacier-mac-preview-" + run)
 
 
 def feed_for(proof, delta=False):
@@ -45,8 +45,8 @@ def check_enclosure(item, archive, url):
 
 
 def check_payload(root, proof, build):
-    archive = root / "WeekGlass.dmg"
-    patch = root / "WeekGlass.delta"
+    archive = root / "WeekGlacier.dmg"
+    patch = root / "WeekGlacier.delta"
     payload = (root / "appcast.xml").read_bytes()
     items = ET.fromstring(payload).findall("./channel/item")
     if len(items) != 1:
@@ -73,20 +73,20 @@ def check_payload(root, proof, build):
 def config(root, proof, has_delta):
     prefix = route(proof)
     sock = root / "tls" / "origin.sock"
-    assets = [("dmg", "WeekGlass.dmg", enclosure(proof))]
+    assets = [("dmg", "WeekGlacier.dmg", enclosure(proof))]
     if has_delta:
-        assets.append(("delta", "WeekGlass.delta", enclosure(proof, delta=True)))
+        assets.append(("delta", "WeekGlacier.delta", enclosure(proof, delta=True)))
     rewrites = ""
     locations = ""
     for kind, name, url_path in assets:
-        rewrites += ('if ($weekglass_mac_preview_key = "unix:{0}:{1}") {{\n'
+        rewrites += ('if ($weekglacier_mac_preview_key = "unix:{0}:{1}") {{\n'
                      '    rewrite ^ {2}/{3} last;\n'
                      '}}\n').format(sock, url_path, prefix, kind)
         locations += """location = {prefix}/{kind} {{
     internal;
     if ($request_method !~ "^(GET|HEAD)$") {{ return 405; }}
     autoindex off;
-    access_log {root}/{kind}.log weekglass_mac_preview_download if=$weekglass_mac_preview_get;
+    access_log {root}/{kind}.log weekglacier_mac_preview_download if=$weekglacier_mac_preview_get;
     default_type application/octet-stream;
     add_header Cache-Control "private, no-store" always;
     add_header Strict-Transport-Security "max-age=31536000" always;
@@ -95,8 +95,8 @@ def config(root, proof, has_delta):
 }}
 """.format(prefix=prefix, kind=kind, root=root, name=name)
     return """listen unix:{sock} ssl;
-set $weekglass_mac_preview_key "$server_addr:$uri";
-if ($weekglass_mac_preview_key = "unix:{sock}:{appcast}") {{
+set $weekglacier_mac_preview_key "$server_addr:$uri";
+if ($weekglacier_mac_preview_key = "unix:{sock}:{appcast}") {{
     rewrite ^ {prefix}/appcast last;
 }}
 {rewrites}if ($server_addr = "unix:{sock}") {{ return 404; }}
@@ -121,7 +121,7 @@ location = {prefix}/appcast {{
     proxy_http_version 1.1;
     proxy_set_header Host {host};
     proxy_set_header Connection Upgrade;
-    proxy_set_header Upgrade weekglass-preview;
+    proxy_set_header Upgrade weekglacier-preview;
     proxy_set_header Authorization $http_authorization;
     proxy_request_buffering off;
     proxy_read_timeout 120s;
@@ -138,7 +138,7 @@ def include(root, name="nginx.inc"):
 
 
 def remove_stale_includes(data):
-    return re.sub(rb"(?m)^    include /run/weekglass-mac-preview-([1-9][0-9]{0,19})/(?:nginx|downloads)\.inc\*;\n",
+    return re.sub(rb"(?m)^    include /run/weekglacier-mac-preview-([1-9][0-9]{0,19})/(?:nginx|downloads)\.inc\*;\n",
                   lambda m: m[0] if staging(m[1].decode("ascii")).is_dir() else b"", data)
 
 
@@ -156,7 +156,7 @@ def lock():
 
 def set_vhost(data):
     attrs = VHOST.stat()
-    fd, path = tempfile.mkstemp(dir=str(VHOST.parent), prefix=".weekglass-preview-")
+    fd, path = tempfile.mkstemp(dir=str(VHOST.parent), prefix=".weekglacier-preview-")
     try:
         with os.fdopen(fd, "wb") as dest:
             os.fchown(dest.fileno(), attrs.st_uid, attrs.st_gid)
@@ -177,7 +177,7 @@ def unit(root, cleanup=False):
 
 
 def remove_staging(root):
-    names = ("appcast.xml", "WeekGlass.dmg", "WeekGlass.delta", "request.json", "macos_preview.py",
+    names = ("appcast.xml", "WeekGlacier.dmg", "WeekGlacier.delta", "request.json", "macos_preview.py",
              "macos_preview_bridge.py", "nginx.inc", "downloads.inc", "dmg.log", "delta.log", "edge.sock")
     for path in [root / "tls" / "origin.sock"] + [root / n for n in names]:
         if path.exists():
@@ -236,17 +236,17 @@ def activate(run, build):
         raise ValueError("预览构建或验收运行编号不一致")
     proof = info["proof"]
     payload = check_payload(root, proof, build)
-    has_delta = (root / "WeekGlass.delta").is_file()
+    has_delta = (root / "WeekGlacier.delta").is_file()
     with lock():
         before = remove_stale_includes(VHOST.read_bytes())
         if (before.count(ANCHOR) != 1 or before.count(HTTP_ANCHOR) != 1
-                or b"    include /run/weekglass-mac-preview-" in before):
+                or b"    include /run/weekglacier-mac-preview-" in before):
             raise ValueError("已有 Mac 验收通道或网站入口结构已变化")
         nginx_gid = grp.getgrnam("nginx").gr_gid
         os.chown(str(root), 0, nginx_gid)
         root.chmod(0o750)
         (root / "tls").mkdir(mode=0o700)
-        assets = ["WeekGlass.dmg", "appcast.xml"] + (["WeekGlass.delta"] if has_delta else [])
+        assets = ["WeekGlacier.dmg", "appcast.xml"] + (["WeekGlacier.delta"] if has_delta else [])
         for name in assets:
             path = root / name
             os.chown(str(path), 0, nginx_gid)
@@ -284,9 +284,9 @@ def staged_activate(info, request, feed, dmg, build, *, delta=None):
     run = info["run"]
     root = staging(run)
     files = [(Path(__file__).with_name(name), name) for name in ("macos_preview.py", "macos_preview_bridge.py")]
-    files += [(request, "request.json"), (feed, "appcast.xml"), (dmg, "WeekGlass.dmg")]
+    files += [(request, "request.json"), (feed, "appcast.xml"), (dmg, "WeekGlacier.dmg")]
     if delta is not None:
-        files.append((delta, "WeekGlass.delta"))
+        files.append((delta, "WeekGlacier.delta"))
     if not all(path.is_file() and not path.is_symlink() for path, _ in files):
         raise ValueError("验收请求、更新源与安装包须为现有文件")
     helper = "/usr/bin/python3 -B " + (root / "macos_preview.py").as_posix()
