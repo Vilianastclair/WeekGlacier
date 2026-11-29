@@ -4,12 +4,13 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../../app/app_identity.dart';
 import 'timetable_image_parser.dart';
 
 class TimetableOcrService {
   const TimetableOcrService();
   static const maxImageBytes = 25 * 1024 * 1024;
-  static const _channel = MethodChannel('weekglass/timetable_ocr');
+  static const _channel = MethodChannel(AppIdentity.timetableOcrChannel);
   bool get supportsImages =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.windows ||

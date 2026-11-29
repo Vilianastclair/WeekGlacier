@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
 
+import '../../app/app_identity.dart';
 import 'whu_timetable.dart';
 
 class WakeUpEngineException extends FormatException {
@@ -19,7 +20,7 @@ class WakeUpEngineException extends FormatException {
 abstract final class WakeUpEngine {
   static const maxSourceBytes = 4 * 1024 * 1024;
   static const _deadline = Duration(seconds: 15);
-  static const _channel = MethodChannel('com.viliana.weekglass/courseadapter');
+  static const _channel = MethodChannel(AppIdentity.androidCourseAdapterChannel);
 
   static Future<List<Map<String, dynamic>>> list() async {
     final reply = await _call({'op': 'list'});

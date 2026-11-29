@@ -23,14 +23,14 @@ struct VerifyMacOSLaunch {
   private static func verify() async throws {
     let arguments = Array(CommandLine.arguments.dropFirst())
     guard (1...2).contains(arguments.count) else {
-      throw LaunchFailure(message: "Usage: verify-launch /path/to/WeekGlass.app [/path/to/screenshot.png]")
+      throw LaunchFailure(message: "Usage: verify-launch /path/to/WeekGlacier.app [/path/to/screenshot.png]")
     }
     let url = URL(fileURLWithPath: arguments[0]).resolvingSymlinksInPath().standardizedFileURL
     guard let identifier = Bundle(url: url)?.bundleIdentifier else {
       throw LaunchFailure(message: "The candidate bundle has no identifier.")
     }
     guard NSRunningApplication.runningApplications(withBundleIdentifier: identifier).isEmpty else {
-      throw LaunchFailure(message: "WeekGlass is running. Use a clean macOS login with WeekGlass closed.")
+      throw LaunchFailure(message: "WeekGlacier is running. Use a clean macOS login with WeekGlacier closed.")
     }
 
     let options = NSWorkspace.OpenConfiguration()
@@ -55,7 +55,7 @@ struct VerifyMacOSLaunch {
         "The candidate quit before showing a window." :
         "The candidate did not show an on-screen window of at least 800 × 560 within 30 seconds.")
     }
-    print("LaunchServices opened WeekGlass with a native window (\(Int(window.bounds.width)) × \(Int(window.bounds.height))): \(url.path)")
+    print("LaunchServices opened WeekGlacier with a native window (\(Int(window.bounds.width)) × \(Int(window.bounds.height))): \(url.path)")
 
     if arguments.count == 2 {
       // The AppKit window exists before its Flutter content has painted.
@@ -73,7 +73,7 @@ struct VerifyMacOSLaunch {
       guard capture.terminationStatus == 0,
             let bytes = try? Data(contentsOf: output), bytes.count > pngSignature.count,
             bytes.starts(with: pngSignature) else {
-        throw LaunchFailure(message: "Capturing the visible WeekGlass window failed.")
+        throw LaunchFailure(message: "Capturing the visible WeekGlacier window failed.")
       }
       print("Saved the native window screenshot: \(output.path)")
     }

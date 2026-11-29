@@ -3,7 +3,17 @@ param([switch]$SkipFlutter,[switch]$SkipJava,[switch]$SkipAndroidSdk)
 $ErrorActionPreference = 'Stop'
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $Config = Get-Content (Join-Path $ProjectRoot 'tooling\versions.json') -Raw | ConvertFrom-Json
-$ToolchainRoot = if ($env:WEEKGLASS_TOOLCHAIN_HOME) { $env:WEEKGLASS_TOOLCHAIN_HOME } else { [string]$Config.toolchainRoot }
+$ToolchainRoot = if ($env:WEEKGLACIER_TOOLCHAIN_HOME) {
+  $env:WEEKGLACIER_TOOLCHAIN_HOME
+} elseif ($env:WEEKGLASS_TOOLCHAIN_HOME) {
+  $env:WEEKGLASS_TOOLCHAIN_HOME
+} elseif (Test-Path ([string]$Config.toolchainRoot)) {
+  [string]$Config.toolchainRoot
+} elseif ($Config.legacyToolchainRoot -and (Test-Path ([string]$Config.legacyToolchainRoot))) {
+  [string]$Config.legacyToolchainRoot
+} else {
+  [string]$Config.toolchainRoot
+}
 $Downloads = Join-Path $ToolchainRoot 'downloads'
 New-Item -ItemType Directory -Force -Path $ToolchainRoot,$Downloads | Out-Null
 function Download-Verified([string]$Url,[string]$Path,[string]$Sha256) {

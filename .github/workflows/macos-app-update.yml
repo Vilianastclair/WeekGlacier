@@ -1,4 +1,4 @@
-name: WeekGlass macOS app update
+name: WeekGlacier macOS app update
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   upgrade:
-    if: github.repository == 'Vilianastclair/WeekGlass-macOS-validation' && github.event.created
+    if: github.repository == 'Vilianastclair/WeekGlacier-macOS-validation' && github.event.created
     runs-on: macos-15
     timeout-minutes: 22
     steps:
@@ -24,7 +24,7 @@ jobs:
           [[ "$(uname -m)" == arm64 ]]
           version="$(plutil -extract flutter.version raw -o - tooling/versions.json)"
           channel="$(plutil -extract flutter.channel raw -o - tooling/versions.json)"
-          archive="$RUNNER_TEMP/weekglass-flutter.zip"
+          archive="$RUNNER_TEMP/weekglacier-flutter.zip"
           trap 'rm -f -- "$archive"' EXIT
           curl --fail --location --retry 2 --silent --show-error \
             "https://storage.googleapis.com/flutter_infra_release/releases/$channel/macos/flutter_macos_arm64_${version}-$channel.zip" -o "$archive"
@@ -37,7 +37,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: WeekGlass macOS upgrade evidence
-          path: apps/client/build/weekglass-macos/verification/
+          name: WeekGlacier macOS upgrade evidence
+          path: apps/client/build/weekglacier-macos/verification/
           if-no-files-found: ignore
           retention-days: 2

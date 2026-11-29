@@ -7,7 +7,7 @@ find_program(WG_FXC fxc.exe HINTS
   "${WG_WINDOWS_KITS}/bin/${CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION}/x64"
   "$ENV{WindowsSdkVerBinPath}/x64")
 if(NOT WG_FXC)
-  message(FATAL_ERROR "The Windows SDK shader compiler fxc.exe is required for WeekGlass.")
+  message(FATAL_ERROR "The Windows SDK shader compiler fxc.exe is required for WeekGlacier.")
 endif()
 set(WG_SHADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/vortex_shaders")
 foreach(entry SheetVS SheetPS GlintVS GlintPS)

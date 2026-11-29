@@ -1,4 +1,4 @@
-name: WeekGlass macOS verification
+name: WeekGlacier macOS verification
 
 on:
   push:
@@ -46,7 +46,7 @@ jobs:
           else
             sdk=flutter_macos_arm64
           fi
-          archive="$RUNNER_TEMP/weekglass-flutter.zip"
+          archive="$RUNNER_TEMP/weekglacier-flutter.zip"
           trap 'rm -f -- "$archive"' EXIT
           curl --fail --location --retry 3 --silent --show-error \
             "https://storage.googleapis.com/flutter_infra_release/releases/$channel/macos/${sdk}_${version}-${channel}.zip" \
@@ -58,7 +58,7 @@ jobs:
         id: course
         shell: bash
         run: |
-          evidence=apps/client/build/weekglass-macos/verification
+          evidence=apps/client/build/weekglacier-macos/verification
           mkdir -p "$evidence"
           {
             if [[ "${{ matrix.arch }}" == x64 ]]; then
@@ -67,14 +67,14 @@ jobs:
               java_home="$(/usr/libexec/java_home -a arm64 -v 17)"; shell_arch=arm64
             fi
             export JAVA_HOME="$java_home"
-            portable="$RUNNER_TEMP/weekglass-portable/course_adapter"
-            archive="$RUNNER_TEMP/weekglass-course-adapter.zip"
-            native="$RUNNER_TEMP/weekglass-native/course_adapter"
+            portable="$RUNNER_TEMP/weekglacier-portable/course_adapter"
+            archive="$RUNNER_TEMP/weekglacier-course-adapter.zip"
+            native="$RUNNER_TEMP/weekglacier-native/course_adapter"
             python3 tooling/course_adapter_engine/build.py --dist "$portable"
             cp apps/client/windows/course_adapter/parser.policy "$portable/parser.policy"
             /usr/bin/ditto -c -k --keepParent "$portable" "$archive"
             /usr/bin/arch "-$shell_arch" /bin/bash tooling/scripts/prepare-macos-course-adapter.sh "$archive" "$java_home" "$native"
-            printf 'WEEKGLASS_MAC_COURSE_RUNTIME_DIR=%s\n' "$native" >> "$GITHUB_ENV"
+            printf 'WEEKGLACIER_MAC_COURSE_RUNTIME_DIR=%s\n' "$native" >> "$GITHUB_ENV"
           } 2>&1 | tee "$evidence/course-preparation.log"
 
       - name: Test the native window and package the app
@@ -83,7 +83,7 @@ jobs:
         shell: bash
         timeout-minutes: 45
         run: |
-          evidence=apps/client/build/weekglass-macos/verification
+          evidence=apps/client/build/weekglacier-macos/verification
           mkdir -p "$evidence"
           {
             printf 'Login session: %s\n' "$(launchctl managername)"
@@ -107,8 +107,8 @@ jobs:
         if: github.ref_name == 'ci/macos-validation'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: WeekGlass native request app-a-${{ matrix.arch }}
-          path: ${{ runner.temp }}/weekglass-signing/request-app-a-${{ matrix.arch }}/
+          name: WeekGlacier native request app-a-${{ matrix.arch }}
+          path: ${{ runner.temp }}/weekglacier-signing/request-app-a-${{ matrix.arch }}/
           compression-level: 0
           if-no-files-found: error
           retention-days: 3
@@ -127,9 +127,9 @@ jobs:
         run: |
           if [[ "${{ matrix.arch }}" == x64 ]]; then cpu=x86_64; else cpu=arm64; fi
           if [[ "$GITHUB_REF_NAME" == ci/macos-validation ]]; then
-            /usr/bin/arch "-$cpu" /bin/bash tooling/scripts/package-macos.sh --signed-app "$RUNNER_TEMP/weekglass-signing/A/WeekGlass.app"
+            /usr/bin/arch "-$cpu" /bin/bash tooling/scripts/package-macos.sh --signed-app "$RUNNER_TEMP/weekglacier-signing/A/WeekGlacier.app"
           else
-            bash tooling/scripts/package-macos.sh --course-asset "$WEEKGLASS_MAC_COURSE_RUNTIME_DIR"
+            bash tooling/scripts/package-macos.sh --course-asset "$WEEKGLACIER_MAC_COURSE_RUNTIME_DIR"
           fi
 
       - name: Generate and verify the update from the preceding public disk image
@@ -138,16 +138,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          dir=apps/client/build/weekglass-macos
+          dir=apps/client/build/weekglacier-macos
           identity="$(python3 tooling/macos-account/version.py a)"
-          python3 tooling/scripts/macos-sparkle-delta.py --arch "${{ matrix.arch }}" --version "${identity%+*}" --build "${identity##*+}" --new "$dir/WeekGlass-macOS-${{ matrix.arch }}-${identity%+*}.dmg" --out "$dir"
+          python3 tooling/scripts/macos-sparkle-delta.py --arch "${{ matrix.arch }}" --version "${identity%+*}" --build "${identity##*+}" --new "$dir/WeekGlacier-macOS-${{ matrix.arch }}-${identity%+*}.dmg" --out "$dir"
 
       - name: Upload runtime evidence
         if: ${{ !cancelled() && steps.course.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: WeekGlass macOS ${{ matrix.arch }} runtime evidence
-          path: apps/client/build/weekglass-macos/verification/
+          name: WeekGlacier macOS ${{ matrix.arch }} runtime evidence
+          path: apps/client/build/weekglacier-macos/verification/
           if-no-files-found: error
           retention-days: 7
 
@@ -155,8 +155,8 @@ jobs:
         if: ${{ !cancelled() && github.ref_name == 'ci/macos-validation-arm64' && steps.acceptance.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: WeekGlass macOS ${{ matrix.arch }} debug candidate
-          path: apps/client/build/weekglass-macos/WeekGlass-macOS-debug.zip
+          name: WeekGlacier macOS ${{ matrix.arch }} debug candidate
+          path: apps/client/build/weekglacier-macos/WeekGlacier-macOS-debug.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -165,11 +165,11 @@ jobs:
         if: ${{ !cancelled() && steps.distribution.outcome == 'success' && (github.ref_name != 'ci/macos-validation' || steps.incremental.outcome == 'success') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: WeekGlass macOS ${{ matrix.arch }} distribution candidate
+          name: WeekGlacier macOS ${{ matrix.arch }} distribution candidate
           path: |
-            apps/client/build/weekglass-macos/WeekGlass-macOS-*.dmg
-            apps/client/build/weekglass-macos/WeekGlass-macOS-*.json
-            apps/client/build/weekglass-macos/WeekGlass-macOS-*.delta
+            apps/client/build/weekglacier-macos/WeekGlacier-macOS-*.dmg
+            apps/client/build/weekglacier-macos/WeekGlacier-macOS-*.json
+            apps/client/build/weekglacier-macos/WeekGlacier-macOS-*.delta
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -184,8 +184,8 @@ jobs:
         if: github.ref_name == 'ci/macos-validation' && matrix.arch == 'arm64' && env.PRIVATE_SUCCESSOR != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: WeekGlass native request app-b-${{ matrix.arch }}
-          path: ${{ runner.temp }}/weekglass-signing/request-app-b-${{ matrix.arch }}/
+          name: WeekGlacier native request app-b-${{ matrix.arch }}
+          path: ${{ runner.temp }}/weekglacier-signing/request-app-b-${{ matrix.arch }}/
           compression-level: 0
           if-no-files-found: error
           retention-days: 3
@@ -202,14 +202,14 @@ jobs:
         shell: bash
         run: |
           mkdir "$RUNNER_TEMP/private-image"
-          ditto "$RUNNER_TEMP/weekglass-signing/B/WeekGlass.app" "$RUNNER_TEMP/private-image/WeekGlass.app"
+          ditto "$RUNNER_TEMP/weekglacier-signing/B/WeekGlacier.app" "$RUNNER_TEMP/private-image/WeekGlacier.app"
           ln -s /Applications "$RUNNER_TEMP/private-image/Applications"
-          hdiutil create -srcfolder "$RUNNER_TEMP/private-image" -volname WeekGlass -format UDZO -fs HFS+ "$RUNNER_TEMP/WeekGlass-private-arm64-$PRIVATE_SUCCESSOR.dmg"
+          hdiutil create -srcfolder "$RUNNER_TEMP/private-image" -volname WeekGlacier -format UDZO -fs HFS+ "$RUNNER_TEMP/WeekGlacier-private-arm64-$PRIVATE_SUCCESSOR.dmg"
       - name: Save only the private successor
         if: github.ref_name == 'ci/macos-validation' && matrix.arch == 'arm64' && env.PRIVATE_SUCCESSOR != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: WeekGlass private successor arm64
-          path: ${{ runner.temp }}/WeekGlass-private-arm64-${{ env.PRIVATE_SUCCESSOR }}.dmg
+          name: WeekGlacier private successor arm64
+          path: ${{ runner.temp }}/WeekGlacier-private-arm64-${{ env.PRIVATE_SUCCESSOR }}.dmg
           compression-level: 0
           retention-days: 3

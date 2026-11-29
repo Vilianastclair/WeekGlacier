@@ -8,6 +8,7 @@ import 'package:weekglass_data/weekglass_data.dart';
 import 'package:weekglass_design_system/weekglass_design_system.dart';
 import 'package:weekglass_domain/weekglass_domain.dart';
 
+import '../../app/app_identity.dart';
 import '../planner/planner_controller.dart';
 import 'calendar_codec.dart';
 import 'calendar_file_store.dart';
@@ -481,7 +482,7 @@ class _CalendarImportDialogState extends State<CalendarImportDialog> {
 enum CalendarExportFormat {
   pdf('PDF'),
   ics('ICS', '兼容主流日历；已展开的周/月日程按各次时间导出。'),
-  json('JSON', '保留名称、时间、颜色、备注与批次，可重新导入 WeekGlass。'),
+  json('JSON', '保留名称、时间、颜色、备注与批次，可重新导入 ${AppBrand.name}。'),
   csv('CSV', '可用表格软件查看和编辑，中文以 UTF-8 保存。');
 
   const CalendarExportFormat(this.label, [this.description]);
@@ -556,7 +557,7 @@ class _CalendarExportDialogState extends State<CalendarExportDialog> {
       final saved = await saveCalendarFile(
         bytes: bytes,
         suggestedName:
-            'WeekGlass-${DateFormat('yyyyMMdd').format(_range.start)}.$extension',
+            '${AppBrand.exportFilePrefix}-${DateFormat('yyyyMMdd').format(_range.start)}.$extension',
         extension: extension,
         mimeType: pdf
             ? 'application/pdf'

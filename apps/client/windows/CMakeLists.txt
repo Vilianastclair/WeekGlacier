@@ -1,10 +1,10 @@
 # Project-level configuration.
 cmake_minimum_required(VERSION 3.14)
-project(weekglass LANGUAGES CXX)
+project(weekglacier LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
-set(BINARY_NAME "weekglass")
+set(BINARY_NAME "weekglacier")
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.
@@ -88,8 +88,8 @@ set(WG_JRE "${CMAKE_CURRENT_BINARY_DIR}/course_jre_${CMAKE_MATCH_1}")
 add_custom_command(OUTPUT "${WG_JRE}/release"
   COMMAND "${Python3_EXECUTABLE}" "${WG_ROOT}/tooling/scripts/link_course_runtime.py" "${WG_JRE}"
   DEPENDS "${WG_ROOT}/tooling/scripts/link_course_runtime.py" VERBATIM)
-add_custom_target(weekglass_course_adapter DEPENDS "${ENGINE_DIST}/engine.jar" "${WG_JRE}/release")
-add_dependencies(${BINARY_NAME} weekglass_course_adapter)
+add_custom_target(weekglacier_course_adapter DEPENDS "${ENGINE_DIST}/engine.jar" "${WG_JRE}/release")
+add_dependencies(${BINARY_NAME} weekglacier_course_adapter)
 set(ENGINE_DEST "${INSTALL_BUNDLE_DATA_DIR}/course_adapter")
 install(FILES "${ENGINE_DIST}/engine.jar"
    "${CMAKE_CURRENT_SOURCE_DIR}/course_adapter/OpenJDK.txt"

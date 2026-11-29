@@ -6,12 +6,12 @@ set -euo pipefail
 # Sparkle may install or start B. Never publish these temporary identities.
 [[ "$(uname -s):$(uname -m)" == Darwin:arm64 ]] || { echo 'Requires an Apple Silicon Mac.' >&2; exit 1; }
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
-scratch="$(mktemp -d "${TMPDIR:-/tmp}/weekglass-upgrade.XXXXXX")"
+scratch="$(mktemp -d "${TMPDIR:-/tmp}/weekglacier-upgrade.XXXXXX")"
 trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p "$scratch"/{keys,tools/sparkle,tools/rcodesign,A,B,feed}
 chmod 700 "$scratch/keys"
 cd "$root/apps/client"
-evidence="$PWD/build/weekglass-macos/verification"
+evidence="$PWD/build/weekglacier-macos/verification"
 mkdir -p "$evidence"
 exec > >(tee "$evidence/upgrade-build.log") 2>&1
 sw_vers
@@ -43,8 +43,8 @@ prompt = no
 distinguished_name = dn
 x509_extensions = signing
 [dn]
-CN = WeekGlass Ephemeral Upgrade Test
-O = WeekGlass
+CN = WeekGlacier Ephemeral Upgrade Test
+O = WeekGlacier
 [signing]
 basicConstraints = critical,CA:false
 keyUsage = critical,digitalSignature
@@ -55,7 +55,7 @@ EOF
    -out "$keys/cert.pem" -keyout "$keys/openssl.key"
  openssl pkcs8 -topk8 -nocrypt -in "$keys/openssl.key" -out "$keys/key.pem")
 cert="$(openssl x509 -in "$keys/cert.pem" -noout -fingerprint -sha1 | cut -d= -f2 | tr -d :)"
-id=com.viliana.weekglass.updatesmoke
+id=com.viliana.weekglacier.updatesmoke
 requirement="identifier \"$id\" and certificate leaf = H\"$cert\""
 /usr/bin/csreq -r "=$requirement" -b "$keys/requirement.bin"
 public="$(xcrun swift - "$keys/sparkle.key" <<'SWIFT'
@@ -66,15 +66,15 @@ try key.rawRepresentation.base64EncodedData().write(to: URL(fileURLWithPath: Com
 print(key.publicKey.rawRepresentation.base64EncodedString())
 SWIFT
 )"
-printf 'ARCHS = arm64\nWEEKGLASS_MACOS_BUNDLE_SUFFIX = .updatesmoke\n' > "$scratch/test.xcconfig"
+printf 'ARCHS = arm64\nWEEKGLACIER_MACOS_BUNDLE_SUFFIX = .updatesmoke\n' > "$scratch/test.xcconfig"
 flutter --suppress-analytics pub get --enforce-lockfile
 feed_url='http://127.0.0.1:18765/appcast.xml'
 build_candidate() {
   local dest="$1" version="$2" build="$3" app plist ent
   XCODE_XCCONFIG_FILE="$scratch/test.xcconfig" flutter --suppress-analytics build macos --release --no-pub \
     --target integration_test/macos_app_update_entry.dart --build-name "$version" --build-number "$build"
-  app="$dest/WeekGlass.app"; plist="$app/Contents/Info.plist"; ent="$dest/entitlements.plist"
-  ditto "$PWD/build/macos/Build/Products/Release/WeekGlass.app" "$app"
+  app="$dest/WeekGlacier.app"; plist="$app/Contents/Info.plist"; ent="$dest/entitlements.plist"
+  ditto "$PWD/build/macos/Build/Products/Release/WeekGlacier.app" "$app"
   [[ "$(plutil -extract CFBundleIdentifier raw -o - "$plist")" == "$id" ]]
   [[ "$(plutil -extract CFBundleShortVersionString raw -o - "$plist")+$(plutil -extract CFBundleVersion raw -o - "$plist")" == "$version+$build" ]]
   /usr/bin/codesign --display --entitlements - --xml "$app" > "$ent"
@@ -95,17 +95,17 @@ build_candidate() {
 build_candidate "$scratch/A" 0.22.8 57
 build_candidate "$scratch/B" 0.22.9 58
 feed="$scratch/feed"
-archive=WeekGlass-0.22.9.zip
-ditto -c -k --sequesterRsrc --keepParent "$scratch/B/WeekGlass.app" "$feed/$archive"
+archive=WeekGlacier-0.22.9.zip
+ditto -c -k --sequesterRsrc --keepParent "$scratch/B/WeekGlacier.app" "$feed/$archive"
 signature="$("$sign_update" --ed-key-file "$keys/sparkle.key" "$feed/$archive")"
 cat > "$feed/appcast.xml" <<EOF
 <?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel>
-<title>WeekGlass</title><item><title>WeekGlass 0.22.9</title>
+<title>WeekGlacier</title><item><title>WeekGlacier 0.22.9</title>
 <sparkle:version>58</sparkle:version><sparkle:shortVersionString>0.22.9</sparkle:shortVersionString>
 <enclosure url="http://127.0.0.1:18765/$archive" type="application/octet-stream" $signature/>
 </item></channel></rss>
 EOF
 "$sign_update" --ed-key-file "$keys/sparkle.key" "$feed/appcast.xml"
 cp "$feed/appcast.xml" "$evidence/appcast.xml"
-bash "$root/tooling/scripts/test-macos-app-update.sh" "$scratch/A/WeekGlass.app" "$feed" 0.22.9 58
+bash "$root/tooling/scripts/test-macos-app-update.sh" "$scratch/A/WeekGlacier.app" "$feed" 0.22.9 58

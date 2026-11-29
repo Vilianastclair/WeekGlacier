@@ -23,6 +23,7 @@
 /* Begin PBXBuildFile section */
 		CAD02CCF2600000000000001 /* MacUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAD02CCF2600000000000002 /* MacUpdater.swift */; };
 		CAD02CDD2600000000000001 /* AccountBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = CAD02CDD2600000000000002 /* AccountBridge.m */; };
+		CAD02CDE2600000000000001 /* SkinIcons in Resources */ = {isa = PBXBuildFile; fileRef = CAD02CDE2600000000000002 /* SkinIcons */; };
 		CAD02CCF2600000000000003 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = CAD02CCF2600000000000004 /* Sparkle */; };
 		331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C80D7294CF71000263BE5 /* RunnerTests.swift */; };
 		335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */; };
@@ -71,9 +72,10 @@
 		331C80D7294CF71000263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
 		333000ED22D3DE5D00554162 /* Warnings.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Warnings.xcconfig; sourceTree = "<group>"; };
 		335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = GeneratedPluginRegistrant.swift; sourceTree = "<group>"; };
-		33CC10ED2044A3C60003C045 /* WeekGlass.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "WeekGlass.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		33CC10ED2044A3C60003C045 /* WeekGlacier.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "WeekGlacier.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		33CC10F02044A3C60003C045 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		33CC10F22044A3C60003C045 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = Runner/Assets.xcassets; sourceTree = "<group>"; };
+		CAD02CDE2600000000000002 /* SkinIcons */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SkinIcons; path = Runner/SkinIcons; sourceTree = "<group>"; };
 		33CC10F52044A3C60003C045 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Base.lproj/MainMenu.xib; sourceTree = "<group>"; };
 		33CC10F72044A3C60003C045 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = Runner/Info.plist; sourceTree = "<group>"; };
 		33CC11122044BFA00003C045 /* MainFlutterWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainFlutterWindow.swift; sourceTree = "<group>"; };
@@ -142,7 +144,7 @@
 		33CC10EE2044A3C60003C045 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				33CC10ED2044A3C60003C045 /* WeekGlass.app */,
+				33CC10ED2044A3C60003C045 /* WeekGlacier.app */,
 				331C80D5294CF71000263BE5 /* RunnerTests.xctest */,
 			);
 			name = Products;
@@ -152,6 +154,7 @@
 			isa = PBXGroup;
 			children = (
 				33CC10F22044A3C60003C045 /* Assets.xcassets */,
+				CAD02CDE2600000000000002 /* SkinIcons */,
 				33CC10F42044A3C60003C045 /* MainMenu.xib */,
 				33CC10F72044A3C60003C045 /* Info.plist */,
 			);
@@ -236,7 +239,7 @@
 				CAD02CCF2600000000000004 /* Sparkle */,
 			);
 			productName = Runner;
-			productReference = 33CC10ED2044A3C60003C045 /* WeekGlass.app */;
+			productReference = 33CC10ED2044A3C60003C045 /* WeekGlacier.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -307,6 +310,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				33CC10F32044A3C60003C045 /* Assets.xcassets in Resources */,
+				CAD02CDE2600000000000001 /* SkinIcons in Resources */,
 				33CC10F62044A3C60003C045 /* MainMenu.xib in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -411,10 +415,10 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.viliana.weekglass.RunnerTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.viliana.weekglacier.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/WeekGlass.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/WeekGlass";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/WeekGlacier.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/WeekGlacier";
 			};
 			name = Debug;
 		};
@@ -425,10 +429,10 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.viliana.weekglass.RunnerTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.viliana.weekglacier.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/WeekGlass.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/WeekGlass";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/WeekGlacier.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/WeekGlacier";
 			};
 			name = Release;
 		};
@@ -439,10 +443,10 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.viliana.weekglass.RunnerTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.viliana.weekglacier.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/WeekGlass.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/WeekGlass";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/WeekGlacier.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/WeekGlacier";
 			};
 			name = Profile;
 		};

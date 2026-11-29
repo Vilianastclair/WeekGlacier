@@ -14,7 +14,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 
-namespace WeekGlassSetup
+namespace WeekGlacierSetup
 {
     internal static class Copy
     {
@@ -33,8 +33,11 @@ namespace WeekGlassSetup
         private const uint OpenDirectory = 0x02000000;
         private const int FileNotFound = 2, PathNotFound = 3;
         public readonly string DefaultRuntime, StartShortcut, DesktopShortcut, Support, UninstallKey, SetupMutex, AppMutex;
+        public readonly string LegacyStartShortcut, LegacyDesktopShortcut, LegacySupport, LegacyUninstallKey, LegacyAppMutex;
 
-        public Paths(string runtime, string start, string desktop, string support, string identity, string appMutex)
+        public Paths(string runtime, string start, string desktop, string support, string identity, string appMutex,
+            string legacyStart = null, string legacyDesktop = null, string legacySupport = null,
+            string legacyIdentity = null, string legacyAppMutex = null)
         {
             DefaultRuntime = Path.GetFullPath(runtime);
             StartShortcut = start;
@@ -43,12 +46,23 @@ namespace WeekGlassSetup
             UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + identity;
             SetupMutex = @"Local\" + identity;
             AppMutex = appMutex;
+            LegacyStartShortcut = legacyStart;
+            LegacyDesktopShortcut = legacyDesktop;
+            LegacySupport = legacySupport;
+            LegacyUninstallKey = string.IsNullOrEmpty(legacyIdentity)
+                ? null
+                : @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + legacyIdentity;
+            LegacyAppMutex = legacyAppMutex;
         }
 
         public static Paths CurrentUser()
         {
             return new Paths(
-                Path.Combine(KnownFolder(Environment.SpecialFolder.LocalApplicationData), "Programs", "WeekGlass"),
+                Path.Combine(KnownFolder(Environment.SpecialFolder.LocalApplicationData), "Programs", "WeekGlacier"),
+                Path.Combine(KnownFolder(Environment.SpecialFolder.Programs), "WeekGlacier.lnk"),
+                Path.Combine(KnownFolder(Environment.SpecialFolder.DesktopDirectory), "WeekGlacier.lnk"),
+                Path.Combine(KnownFolder(Environment.SpecialFolder.ApplicationData), "Viliana", "WeekGlacier"),
+                "Viliana.WeekGlacier.Setup", @"Local\Viliana.WeekGlacier.SingleInstance.v1",
                 Path.Combine(KnownFolder(Environment.SpecialFolder.Programs), "WeekGlass.lnk"),
                 Path.Combine(KnownFolder(Environment.SpecialFolder.DesktopDirectory), "WeekGlass.lnk"),
                 Path.Combine(KnownFolder(Environment.SpecialFolder.ApplicationData), "Viliana", "WeekGlass"),
@@ -62,7 +76,8 @@ namespace WeekGlassSetup
             return path;
         }
 
-        public static string Application(string runtime) { return Path.Combine(runtime, "weekglass.exe"); }
+        public static string Application(string runtime) { return Path.Combine(runtime, "weekglacier.exe"); }
+        public static string LegacyApplication(string runtime) { return Path.Combine(runtime, "weekglass.exe"); }
         public static string Setup(string runtime) { return runtime + ".Setup"; }
         public static string Uninstaller(string runtime) { return Path.Combine(Setup(runtime), "Uninstall.exe"); }
         public static bool Equal(string a, string b) { return string.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
@@ -85,9 +100,10 @@ namespace WeekGlassSetup
             path = Path.GetFullPath(path);
             string program = PhysicalPath(path);
             if (program.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) throw BadDestination();
-            if (!Support.StartsWith(@"\\", StringComparison.Ordinal))
+            foreach (string protectedDir in new[] { Support, LegacySupport })
             {
-                string data = PhysicalPath(Support);
+                if (string.IsNullOrEmpty(protectedDir) || protectedDir.StartsWith(@"\\", StringComparison.Ordinal)) continue;
+                string data = PhysicalPath(protectedDir);
                 string setup = PhysicalPath(Setup(path));
                 if (Inside(program, data) || Inside(data, program) || Inside(setup, data) || Inside(data, setup))
                     throw BadDestination();
@@ -141,7 +157,7 @@ namespace WeekGlassSetup
 
         private static IOException BadDestination()
         {
-            return new IOException(Copy.Text("Enter a dedicated folder on a local drive, such as D:\\Apps\\WeekGlass.", "请输入本地磁盘上的独立文件夹，例如 D:\\Apps\\WeekGlass。"));
+            return new IOException(Copy.Text("Enter a dedicated folder on a local drive, such as D:\\Apps\\WeekGlacier.", "请输入本地磁盘上的独立文件夹，例如 D:\\Apps\\WeekGlacier。"));
         }
     }
 
@@ -167,11 +183,16 @@ namespace WeekGlassSetup
 
         private Exclusive SetupLock()
         {
-            return new Exclusive(paths.SetupMutex, Copy.Text("Another WeekGlass installer is running. Close it and try again.", "另一个 WeekGlass 安装程序正在运行。关闭后重试。"));
+            return new Exclusive(paths.SetupMutex, Copy.Text("Another WeekGlacier installer is running. Close it and try again.", "另一个 WeekGlacier 安装程序正在运行。关闭后重试。"));
         }
         private Exclusive AppLock()
         {
-            return new Exclusive(paths.AppMutex, Copy.Text("Exit WeekGlass from its notification-area icon, then try again.", "请在系统托盘中完全退出 WeekGlass，然后重试。"));
+            return new Exclusive(paths.AppMutex, Copy.Text("Exit WeekGlacier from its notification-area icon, then try again.", "请在系统托盘中完全退出 WeekGlacier，然后重试。"));
+        }
+        private Exclusive LegacyAppLock()
+        {
+            if (string.IsNullOrEmpty(paths.LegacyAppMutex)) return null;
+            return new Exclusive(paths.LegacyAppMutex, Copy.Text("Exit WeekGlass from its notification-area icon, then try again.", "请在系统托盘中完全退出旧版 WeekGlass，然后重试。"));
         }
 
         public string RegisteredRuntime()
@@ -190,7 +211,7 @@ namespace WeekGlassSetup
 
         private static IOException InvalidRegistration()
         {
-            return new IOException(Copy.Text("The existing WeekGlass installation could not be verified. Check it under Installed apps.", "无法确认现有的 WeekGlass 安装。请在 Windows 的「已安装的应用」中查看。"));
+            return new IOException(Copy.Text("The existing WeekGlacier installation could not be verified. Check it under Installed apps.", "无法确认现有的 WeekGlacier 安装。请在 Windows 的「已安装的应用」中查看。"));
         }
 
         private static void CheckProgramPaths(string runtime)
@@ -211,7 +232,7 @@ namespace WeekGlassSetup
         {
             if (!File.Exists(filename)) return null;
             FileVersionInfo info = FileVersionInfo.GetVersionInfo(filename);
-            if (info.ProductName != "WeekGlass") return null;
+            if (info.ProductName != "WeekGlacier") return null;
             return new Version(info.FileMajorPart, info.FileMinorPart, info.FileBuildPart, info.FilePrivatePart);
         }
 
@@ -240,7 +261,7 @@ namespace WeekGlassSetup
             {
                 Version installed = CheckRegistered(current);
                 if (installed != null && installed > version)
-                    throw new InvalidOperationException(Copy.Text("A newer version of WeekGlass is already installed.", "此电脑已安装较新的 WeekGlass 版本。"));
+                    throw new InvalidOperationException(Copy.Text("A newer version of WeekGlacier is already installed.", "此电脑已安装较新的 WeekGlacier 版本。"));
             }
             if (!Paths.Equal(current, runtime))
             {
@@ -262,7 +283,7 @@ namespace WeekGlassSetup
 
         private static string Scratch(string runtime)
         {
-            return Path.Combine(Path.GetDirectoryName(runtime), ".weekglass-setup-" + Guid.NewGuid().ToString("N"));
+            return Path.Combine(Path.GetDirectoryName(runtime), ".weekglacier-setup-" + Guid.NewGuid().ToString("N"));
         }
 
         public string Install(string destination, bool desktop, Stream payload, Stream uninstaller)
@@ -280,10 +301,11 @@ namespace WeekGlassSetup
                 {
                     Directory.CreateDirectory(nextSetup);
                     using (var zip = new ZipArchive(payload, ZipArchiveMode.Read, true)) zip.ExtractToDirectory(nextRuntime);
-                    if (ReadVersion(Paths.Application(nextRuntime)) != version || !File.Exists(Path.Combine(nextRuntime, "weekglass_updater.exe")))
+                    if (ReadVersion(Paths.Application(nextRuntime)) != version || !File.Exists(Path.Combine(nextRuntime, "weekglacier_updater.exe")))
                         throw new InvalidDataException(Copy.Text("The installer payload is incomplete or has the wrong version.", "安装包缺少文件，或应用版本不符。"));
                     using (var output = File.Create(Path.Combine(nextSetup, "Uninstall.exe"))) uninstaller.CopyTo(output);
                     using (AppLock())
+                    using (LegacyAppLock())
                     {
                         CheckDestination(runtime);
                         try
@@ -304,6 +326,7 @@ namespace WeekGlassSetup
                             });
                         }
                         catch (AggregateException) { recovered = false; throw RecoveryError(stage, old); }
+                        TakeOverLegacyWeekGlass(runtime);
                     }
                     return runtime;
                 }
@@ -316,6 +339,107 @@ namespace WeekGlassSetup
                     }
                 }
             }
+        }
+
+        private void TakeOverLegacyWeekGlass(string newRuntime)
+        {
+            if (string.IsNullOrEmpty(paths.LegacyUninstallKey)) return;
+            string legacyLocation;
+            string legacyUninstallString;
+            using (RegistryKey entry = Registry.CurrentUser.OpenSubKey(paths.LegacyUninstallKey))
+            {
+                if (entry == null) return;
+                legacyLocation = entry.GetValue("InstallLocation") as string;
+                legacyUninstallString = entry.GetValue("UninstallString") as string;
+            }
+
+            string verifiedLegacyRuntime = null;
+            if (!string.IsNullOrWhiteSpace(legacyLocation))
+            {
+                try
+                {
+                    string normalized = paths.Normalize(legacyLocation);
+                    CheckProgramPaths(normalized);
+                    if (Directory.Exists(normalized) && File.Exists(Paths.LegacyApplication(normalized)))
+                    {
+                        string legacyPhysical = Paths.PhysicalPath(normalized);
+                        string newPhysical = Paths.PhysicalPath(newRuntime);
+                        string newSetupPhysical = Paths.PhysicalPath(Paths.Setup(newRuntime));
+                        bool overlapsTarget =
+                            Paths.Inside(legacyPhysical, newPhysical) || Paths.Inside(newPhysical, legacyPhysical) ||
+                            Paths.Inside(legacyPhysical, newSetupPhysical) || Paths.Inside(newSetupPhysical, legacyPhysical);
+                        bool overlapsData = false;
+                        foreach (string protectedDir in new[] { paths.Support, paths.LegacySupport })
+                        {
+                            if (string.IsNullOrEmpty(protectedDir) || protectedDir.StartsWith(@"\\", StringComparison.Ordinal)) continue;
+                            string dataPhysical = Paths.PhysicalPath(protectedDir);
+                            if (Paths.Inside(legacyPhysical, dataPhysical) || Paths.Inside(dataPhysical, legacyPhysical))
+                            {
+                                overlapsData = true;
+                                break;
+                            }
+                        }
+                        if (!overlapsTarget && !overlapsData)
+                            verifiedLegacyRuntime = normalized;
+                    }
+                }
+                catch (IOException error) { Trace.TraceWarning(error.Message); }
+                catch (UnauthorizedAccessException error) { Trace.TraceWarning(error.Message); }
+            }
+
+            RemoveLegacyShortcut(paths.LegacyStartShortcut, verifiedLegacyRuntime);
+            RemoveLegacyShortcut(paths.LegacyDesktopShortcut, verifiedLegacyRuntime);
+
+            if (verifiedLegacyRuntime != null)
+            {
+                Clean(verifiedLegacyRuntime);
+                string legacySetup = Paths.Setup(verifiedLegacyRuntime);
+                try
+                {
+                    if (Directory.Exists(legacySetup))
+                    {
+                        string expectedUninstaller = Paths.Uninstaller(verifiedLegacyRuntime);
+                        string[] entries = Directory.GetFileSystemEntries(legacySetup);
+                        bool matchesUninstaller = Paths.Equal(legacyUninstallString, "\"" + expectedUninstaller + "\"");
+                        if (entries.Length == 0 ||
+                            (entries.Length == 1 && Paths.Equal(entries[0], expectedUninstaller) && matchesUninstaller))
+                        {
+                            Clean(legacySetup);
+                        }
+                    }
+                }
+                catch (IOException error) { Trace.TraceWarning(error.Message); }
+                catch (UnauthorizedAccessException error) { Trace.TraceWarning(error.Message); }
+            }
+
+            try { Registry.CurrentUser.DeleteSubKeyTree(paths.LegacyUninstallKey, false); }
+            catch (IOException error) { Trace.TraceWarning(error.Message); }
+            catch (UnauthorizedAccessException error) { Trace.TraceWarning(error.Message); }
+        }
+
+        private static void RemoveLegacyShortcut(string shortcutPath, string legacyRuntime)
+        {
+            if (string.IsNullOrEmpty(shortcutPath) || !File.Exists(shortcutPath)) return;
+            try
+            {
+                object shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true));
+                try
+                {
+                    dynamic link = ((dynamic)shell).CreateShortcut(shortcutPath);
+                    string target;
+                    try { target = link.TargetPath as string; }
+                    finally { Marshal.FinalReleaseComObject(link); }
+                    if (string.IsNullOrEmpty(target)) return;
+                    bool matchesRuntime = legacyRuntime != null && Paths.Equal(target, Paths.LegacyApplication(legacyRuntime));
+                    bool matchesExeName = string.Equals(Path.GetFileName(target), "weekglass.exe", StringComparison.OrdinalIgnoreCase);
+                    if (!matchesRuntime && !matchesExeName) return;
+                }
+                finally { Marshal.FinalReleaseComObject(shell); }
+                File.Delete(shortcutPath);
+            }
+            catch (IOException error) { Trace.TraceWarning(error.Message); }
+            catch (UnauthorizedAccessException error) { Trace.TraceWarning(error.Message); }
+            catch (COMException error) { Trace.TraceWarning(error.Message); }
         }
 
         private static void Transact(Action<Stack<Action>> change)
@@ -381,7 +505,7 @@ namespace WeekGlassSetup
                             (previous == null || !Paths.Equal((string)oldLink.TargetPath, Paths.Application(previous))))
                         {
                             if (!create) return;
-                            throw new IOException(Copy.Text("A different WeekGlass shortcut already uses this name: ", "已有不同位置的同名 WeekGlass 快捷方式：") + filename);
+                            throw new IOException(Copy.Text("A different WeekGlacier shortcut already uses this name: ", "已有不同位置的同名 WeekGlacier 快捷方式：") + filename);
                         }
                     }
                     finally { Marshal.FinalReleaseComObject(oldLink); }
@@ -398,7 +522,7 @@ namespace WeekGlassSetup
                     link.TargetPath = Paths.Application(runtime);
                     link.WorkingDirectory = runtime;
                     link.IconLocation = Paths.Application(runtime) + ",0";
-                    link.Description = "WeekGlass";
+                    link.Description = "WeekGlacier";
                     link.Save();
                 }
                 finally { Marshal.FinalReleaseComObject(link); }
@@ -409,9 +533,9 @@ namespace WeekGlassSetup
         private void Register(string runtime, Stack<Action> undo)
         {
             var values = new Dictionary<string, object> {
-                { "DisplayName", "WeekGlass" }, { "DisplayVersion", Copy.Version(version) },
+                { "DisplayName", "WeekGlacier" }, { "DisplayVersion", Copy.Version(version) },
                 { "Publisher", "Viliana" }, { "InstallLocation", runtime },
-                { "DisplayIcon", Paths.Application(runtime) }, { "URLInfoAbout", "https://github.com/Vilianastclair/WeekGlass" },
+                { "DisplayIcon", Paths.Application(runtime) }, { "URLInfoAbout", "https://github.com/Vilianastclair/WeekGlacier" },
                 { "UninstallString", "\"" + Paths.Uninstaller(runtime) + "\"" },
                 { "NoModify", 1 }, { "NoRepair", 1 },
             };
@@ -483,18 +607,18 @@ namespace WeekGlassSetup
 #else
                 if (Environment.OSVersion.Version < new Version(10, 0, 17763))
                 {
-                    MessageBox.Show(Copy.Text("WeekGlass requires Windows 10 version 1809 or later.", "WeekGlass 需要 Windows 10 1809 或更高版本。"), "WeekGlass");
+                    MessageBox.Show(Copy.Text("WeekGlacier requires Windows 10 version 1809 or later.", "WeekGlacier 需要 Windows 10 1809 或更高版本。"), "WeekGlacier");
                     return;
                 }
                 string current = installation.RegisteredRuntime();
                 Application.Run(new SetupWindow(false, version, current ?? paths.DefaultRuntime, current, (destination, desktop) => {
-                    using (Stream payload = assembly.GetManifestResourceStream("WeekGlass.Payload"))
-                    using (Stream uninstaller = assembly.GetManifestResourceStream("WeekGlass.Uninstaller"))
+                    using (Stream payload = assembly.GetManifestResourceStream("WeekGlacier.Payload"))
+                    using (Stream uninstaller = assembly.GetManifestResourceStream("WeekGlacier.Uninstaller"))
                         return installation.Install(destination, desktop, payload, uninstaller);
                 }));
 #endif
             }
-            catch (Exception error) { MessageBox.Show(error.Message, "WeekGlass", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+            catch (Exception error) { MessageBox.Show(error.Message, "WeekGlacier", MessageBoxButtons.OK, MessageBoxIcon.Error); }
         }
 
 #if UNINSTALLER
@@ -505,7 +629,7 @@ namespace WeekGlassSetup
             {
                 if (runtime == null || !Paths.Equal(location, Paths.Uninstaller(runtime)))
                     throw new InvalidOperationException(Copy.Text("Open the uninstaller from Windows Installed apps.", "请从 Windows 的「已安装的应用」打开卸载程序。"));
-                string copy = Path.Combine(Path.GetTempPath(), "WeekGlass-Uninstall-" + Guid.NewGuid().ToString("N") + ".exe");
+                string copy = Path.Combine(Path.GetTempPath(), "WeekGlacier-Uninstall-" + Guid.NewGuid().ToString("N") + ".exe");
                 File.Copy(location, copy);
                 try
                 {
@@ -519,7 +643,7 @@ namespace WeekGlassSetup
             int parentId;
             if (args.Length != 2 || !int.TryParse(args[0], out parentId) ||
                 !Paths.Equal(Path.GetDirectoryName(location), Path.GetTempPath().TrimEnd('\\')) ||
-                !Regex.IsMatch(Path.GetFileName(location), @"^WeekGlass-Uninstall-[0-9a-f]{32}\.exe$"))
+                !Regex.IsMatch(Path.GetFileName(location), @"^WeekGlacier-Uninstall-[0-9a-f]{32}\.exe$"))
                 return;
 
             try

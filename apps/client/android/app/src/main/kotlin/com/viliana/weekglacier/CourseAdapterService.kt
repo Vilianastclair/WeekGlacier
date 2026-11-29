@@ -1,4 +1,4 @@
-package com.viliana.weekglass.weekglass
+package com.viliana.weekglacier
 
 import android.app.Service
 import android.content.Intent
@@ -7,7 +7,7 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.OutputStream
 import java.io.PrintStream
-import org.weekglass.courseadapter.Engine
+import org.weekglacier.courseadapter.Engine
 
 // Pass a descriptor over Binder, not the timetable (Binder transactions are size-limited).
 // The length prefix lets both sides use the same socket without writing a temporary file.

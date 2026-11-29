@@ -169,7 +169,7 @@ void main() {
     });
     await tester.pumpAndSettle();
     final stamp = anchor.toIso8601String().substring(0, 10).replaceAll('-', '');
-    expect(picker.savedName, 'WeekGlass-$stamp.pdf');
+    expect(picker.savedName, 'WeekGlacier-$stamp.pdf');
     final pdf = latin1.decode(picker.savedBytes!);
     expect(RegExp(r'/Type\s*/Page\b').allMatches(pdf).length, 1);
     expect(picker.savedMime, 'application/pdf');

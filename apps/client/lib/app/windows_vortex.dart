@@ -6,10 +6,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'app_identity.dart';
+
 /// Samples only the planner subtree, never the desktop or a login WebView.
 class WindowsVortex extends NavigatorObserver {
   static final instance = WindowsVortex();
-  static const _channel = MethodChannel('weekglass/vortex');
+  static const _channel = MethodChannel(AppIdentity.vortexChannel);
   final frameKey = GlobalKey(debugLabel: 'Windows planner surface');
   bool _allowed = false;
   bool _reading = false;

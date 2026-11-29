@@ -23,7 +23,7 @@ void main() {
   testWidgets(
     'Windows window motion starts off and preserves explicit choices',
     (tester) async {
-      const channel = MethodChannel('weekglass/desktop');
+      const channel = MethodChannel('weekglacier/desktop');
       const key = 'windows_window_motion_v1';
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;

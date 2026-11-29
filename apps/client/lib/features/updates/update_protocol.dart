@@ -8,12 +8,17 @@ import 'package:crypto/crypto.dart' as hash;
 import 'package:cryptography/cryptography.dart';
 import 'package:path/path.dart' as p;
 
-const updateOrigin = 'https://cloud.viliana.cn/updates/v1/';
+import '../../app/app_identity.dart';
+
+const updateOrigin = AppIdentity.updateOrigin;
 // Build-time override is only used by the isolated installer smoke harness.
 // Runtime cloud settings never select this key or the update origin.
 const updatePublicKey = String.fromEnvironment(
-  'WEEKGLASS_UPDATE_PUBLIC_KEY',
-  defaultValue: 'vukSlMLxWC+lZjX2higLCnPrgI1u9+Y5DIa6cS7PDLE=',
+  'WEEKGLACIER_UPDATE_PUBLIC_KEY',
+  defaultValue: String.fromEnvironment(
+    'WEEKGLASS_UPDATE_PUBLIC_KEY',
+    defaultValue: 'vukSlMLxWC+lZjX2higLCnPrgI1u9+Y5DIa6cS7PDLE=',
+  ),
 );
 const maximumUpdateFile = 256 * 1024 * 1024;
 final _sha = RegExp(r'^[a-f0-9]{64}$');
@@ -96,12 +101,13 @@ Future<Map<String, dynamic>> verifyUpdateEnvelope(
   required int floor,
   String platform = 'windows-x64',
   DateTime? clock,
+  String? publicKeyOverride,
 }) async {
   if (bytes.length > (channel ? 16384 : 4194304)) {
     throw const FormatException('更新清单过大');
   }
   final outer = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
-  final public = base64Decode(updatePublicKey);
+  final public = base64Decode(publicKeyOverride ?? updatePublicKey);
   if (outer['format'] != 1 || outer['key_id'] != sha256(public)) {
     throw const FormatException('更新签名来源不可信');
   }
@@ -136,7 +142,7 @@ void validateUpdatePayload(
   final generated = DateTime.parse(data['generated_at'] as String).toUtc();
   final expires = DateTime.parse(data['expires_at'] as String).toUtc();
   if (data['schema'] != 1 ||
-      data['product'] != 'weekglass' ||
+      data['product'] != AppIdentity.updateProduct ||
       !const ['windows-x64', 'android-arm64'].contains(platform) ||
       data['platform'] != platform ||
       data['channel'] != 'stable' ||
@@ -152,7 +158,7 @@ void validateUpdatePayload(
   }
   if (channel) {
     final descriptor = data['manifest'] as Map<String, dynamic>;
-    if (data['kind'] != 'weekglass-channel' ||
+    if (data['kind'] != AppIdentity.updateChannelKind ||
         !_sha.hasMatch(descriptor['sha256'] as String) ||
         descriptor['size'] is! int ||
         (descriptor['size'] as int) < 1 ||
@@ -201,7 +207,7 @@ void validateUpdatePayload(
       final apk = entries.singleOrNull;
       final full = apk?['full'] as Map<String, dynamic>?;
       if (apk == null ||
-          apk['path'] != 'weekglass.apk' ||
+          apk['path'] != AppIdentity.androidApkName ||
           apk['size'] == 0 ||
           full!['encoding'] != 'raw' ||
           full['size'] != apk['size'] ||
@@ -209,8 +215,8 @@ void validateUpdatePayload(
         throw const FormatException('Android 更新必须是完整可验证的 APK');
       }
     } else if (total > 2147483648 ||
-        !names.contains('weekglass.exe') ||
-        !names.contains('weekglass_updater.exe')) {
+        !names.contains(AppIdentity.windowsExecutable) ||
+        !names.contains(AppIdentity.windowsUpdaterExecutable)) {
       throw const FormatException('更新内容不完整或过大');
     }
   }

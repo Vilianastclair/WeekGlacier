@@ -92,7 +92,7 @@ void main() {
   test('missing term length reaches the caller; retry sends an integer without changing the source', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    const channel = MethodChannel('com.viliana.weekglass/courseadapter');
+    const channel = MethodChannel('com.viliana.weekglacier/courseadapter');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     addTearDown(() {

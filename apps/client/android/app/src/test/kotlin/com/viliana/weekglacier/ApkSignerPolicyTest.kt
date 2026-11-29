@@ -1,4 +1,4 @@
-package com.viliana.weekglass.weekglass
+package com.viliana.weekglacier
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

@@ -22,7 +22,7 @@ python test_engine.py
   java -jar dist/engine.jar
 ```
 
-CLI 读取一条 UTF-8 JSON 请求至 EOF，stdout 仅写一条 UTF-8 JSON 回复。Android 调用静态方法 `org.weekglass.courseadapter.Engine.handle(String)`。把宿主与解析进程分开，为每次请求设超时和内存上限。
+CLI 读取一条 UTF-8 JSON 请求至 EOF，stdout 仅写一条 UTF-8 JSON 回复。Android 调用静态方法 `org.weekglacier.courseadapter.Engine.handle(String)`。把宿主与解析进程分开，为每次请求设超时和内存上限。
 
 ## 注册清单
 

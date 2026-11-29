@@ -30,7 +30,7 @@ def audit(root):
     for f in root.rglob("*.class"):
         path=f.relative_to(root).as_posix()
         # These are our two entry points and the generated, statically typed dispatch table.
-        if path.startswith("org/weekglass/courseadapter/"): continue
+        if path.startswith("org/weekglacier/courseadapter/"): continue
         for owner,name,desc in members(f.read_bytes()):
             forbidden=(owner.startswith(("java/io/","java/net/","java/nio/file/","java/lang/reflect/","javax/script/","kotlin/io/")) and owner!="java/io/IOException"
                        or owner in {"java/lang/Runtime","java/lang/ProcessBuilder","java/lang/ClassLoader"}

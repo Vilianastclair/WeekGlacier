@@ -1,4 +1,4 @@
-package com.viliana.weekglass.weekglass
+package com.viliana.weekglacier
 
 internal object ApkSignerPolicy {
     fun accepts(

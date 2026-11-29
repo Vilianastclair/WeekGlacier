@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'app_identity.dart';
+
 enum WindowsWindowMotionMode { system, gentle, liquidGlass }
 
 /// Windows shell appearance is stored locally, separate from planner settings.
@@ -9,7 +11,7 @@ final class WindowsWindowMotion {
   WindowsWindowMotion._();
 
   static final instance = WindowsWindowMotion._();
-  static const _channel = MethodChannel('weekglass/desktop');
+  static const _channel = MethodChannel(AppIdentity.desktopChannel);
   static const _preferenceKey = 'windows_window_motion_v1';
 
   static bool get isSupported =>

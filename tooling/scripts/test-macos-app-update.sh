@@ -7,7 +7,7 @@ die() { printf '%s\n' "$*" >&2; exit 1; }
 [[ "$(uname -s)" == Darwin ]] || die 'Use a disposable graphical macOS login.'
 old="$1"; feed="$2"; version="$3"; build="$4"
 [[ -d "$old" && -f "$feed/appcast.xml" ]] || die 'Provide A.app and the signed local feed for B.'
-id=com.viliana.weekglass.updatesmoke
+id=com.viliana.weekglacier.updatesmoke
 plist="$old/Contents/Info.plist"
 [[ "$(plutil -extract CFBundleIdentifier raw -o - "$plist")" == "$id" ]] || die 'Wrong test bundle ID.'
 [[ "$(plutil -extract SUFeedURL raw -o - "$plist")" == 'http://127.0.0.1:18765/appcast.xml' ]] ||
@@ -20,12 +20,12 @@ done
 container="$HOME/Library/Containers/$id"
 [[ ! -e "$container" ]] || die "Use a clean disposable login: $container already exists."
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
-evidence="$root/apps/client/build/weekglass-macos/verification"
+evidence="$root/apps/client/build/weekglacier-macos/verification"
 mkdir -p "$evidence" "$HOME/Applications"
 evidence="$(mktemp -d "$evidence/update.XXXXXX")"
-install="$(mktemp -d "$HOME/Applications/WeekGlassUpdate.XXXXXX")"
-app="$install/WeekGlass.app"
-exe="$app/Contents/MacOS/WeekGlass"
+install="$(mktemp -d "$HOME/Applications/WeekGlacierUpdate.XXXXXX")"
+app="$install/WeekGlacier.app"
+exe="$app/Contents/MacOS/WeekGlacier"
 server=''
 cleanup() {
   local status=$?
@@ -39,7 +39,7 @@ cleanup() {
   done < <(ps -A -o pid=,comm= | awk -v path="$exe" 'index($0, path) {print $1}')
   if [[ "$status" == 0 ]]; then
     # This newly created installation is disposable; the receipt is kept separately.
-    case "$install" in "$HOME"/Applications/WeekGlassUpdate.*) rm -rf -- "$install" ;; esac
+    case "$install" in "$HOME"/Applications/WeekGlacierUpdate.*) rm -rf -- "$install" ;; esac
   fi
 }
 trap cleanup EXIT
@@ -74,7 +74,7 @@ for _ in {1..180}; do
 done
 if [[ -z "$receipt" || ! -s "$receipt" ]]; then
   /usr/bin/log show --last 4m --info --style compact --predicate \
-    'process == "WeekGlass" OR process == "Autoupdate" OR process == "Installer" OR subsystem == "org.sparkle-project.Sparkle"' \
+    'process == "WeekGlacier" OR process == "Autoupdate" OR process == "Installer" OR subsystem == "org.sparkle-project.Sparkle"' \
     > "$evidence/installer.log" 2>&1 || :
   if [[ -d "$support" ]]; then
     find "$support" -name upgrade-input.json -exec cp '{}' "$evidence/upgrade-input.json" ';'

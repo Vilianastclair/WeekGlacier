@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 
+import '../../app/app_identity.dart';
+
 /// Only Sparkle replaces the application. The controller keeps accepting edits
 /// until the planner can hand it a fully saved state.
 class MacUpdateBridge {
@@ -14,7 +16,7 @@ class MacUpdateBridge {
     channel.setMethodCallHandler(_handle);
   }
 
-  static const channel = MethodChannel('weekglass/macos_updates');
+  static const channel = MethodChannel(AppIdentity.macUpdatesChannel);
   final bool Function() canRelaunch;
   final Future<void> Function() prepare;
   final Future<void> Function() resume;

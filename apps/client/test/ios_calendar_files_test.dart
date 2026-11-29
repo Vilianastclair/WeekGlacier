@@ -286,7 +286,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(save, findsNothing);
         final (filename, contentType, bytes) = saves.last;
-        expect(filename, 'WeekGlass-20261123.$extension');
+        expect(filename, 'WeekGlacier-20261123.$extension');
         expect(contentType, mime);
         expect(File(p.join(exports.path, filename)).readAsBytesSync(), bytes);
         if (label == 'PDF') {

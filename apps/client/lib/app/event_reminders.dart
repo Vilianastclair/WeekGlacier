@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:weekglass_domain/weekglass_domain.dart';
 
 import '../features/planner/planner_controller.dart';
+import 'app_identity.dart';
 
 class ScheduleNotice {
   const ScheduleNotice(this.title, this.body, this.eventId);
@@ -80,7 +81,7 @@ class ReminderEngine {
 
 class DesktopReminders {
   DesktopReminders(this.controller, {MethodChannel? channel, this.onAppOpen})
-    : _channel = channel ?? const MethodChannel('weekglass/desktop');
+    : _channel = channel ?? const MethodChannel(AppIdentity.desktopChannel);
   final PlannerController controller;
   final Future<void> Function()? onAppOpen;
   final MethodChannel _channel;
@@ -158,9 +159,9 @@ class DesktopReminders {
   }
 
   static Future<bool> testNotification() async =>
-      await const MethodChannel('weekglass/desktop')
+      await const MethodChannel(AppIdentity.desktopChannel)
           .invokeMethod<bool>('notify', {
-            'title': 'WeekGlass 通知已连接',
+            'title': AppBrand.testNotificationTitle,
             'body': '日程开始或结束时会在这里提醒你。',
             'eventId': '',
           }) ??

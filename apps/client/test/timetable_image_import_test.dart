@@ -279,7 +279,7 @@ void main() {
     Uint8List? received;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-          const MethodChannel('weekglass/timetable_ocr'),
+          const MethodChannel('weekglacier/timetable_ocr'),
           (call) async {
             expect(call.method, 'recognize');
             received = call.arguments as Uint8List;
@@ -294,7 +294,7 @@ void main() {
     addTearDown(
       () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(
-            const MethodChannel('weekglass/timetable_ocr'),
+            const MethodChannel('weekglacier/timetable_ocr'),
             null,
           ),
     );

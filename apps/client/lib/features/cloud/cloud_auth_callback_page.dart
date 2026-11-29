@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 
+import '../../app/app_identity.dart';
+
 const cloudAuthCallbackMarkAsset = 'assets/brand/mark.png';
 
 // These are the Moonstone account-surface tokens, not a second form theme.
@@ -42,7 +44,7 @@ String buildCloudAuthCallbackPage({
   final safeTitle = escape.convert(title);
   final safeMessage = escape.convert(message);
   final mark = brandMarkPng == null || brandMarkPng.isEmpty
-      ? '<span class="brand-fallback" aria-hidden="true">W</span>'
+      ? '<span class="brand-fallback" aria-hidden="true">G</span>'
       : '<img src="data:image/png;base64,${base64Encode(brandMarkPng)}" '
             'alt="" width="32" height="32">';
   return '''<!doctype html>
@@ -52,12 +54,12 @@ String buildCloudAuthCallbackPage({
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
-<title>$safeTitle WeekGlass</title>
+<title>$safeTitle ${AppBrand.name}</title>
 <style>$_callbackStyle</style>
 </head>
 <body>
 <main class="panel ${success ? 'complete' : 'invalid'}" aria-labelledby="status-title">
-<header class="brand">$mark<div><span class="brand-name">WeekGlass</span><span class="brand-label">云同步</span></div></header>
+<header class="brand">$mark<div><span class="brand-name">${AppBrand.name}</span><span class="brand-label">云同步</span></div></header>
 <h1 id="status-title">$safeTitle</h1>
 <p class="message">$safeMessage</p>
 </main>
@@ -70,19 +72,19 @@ class CloudAuthCallbackPages {
     : success = buildCloudAuthCallbackPage(
         success: true,
         title: '连接已完成',
-        message: '返回 WeekGlass 继续',
+        message: '返回 ${AppBrand.name} 继续',
         brandMarkPng: brandMarkPng,
       ),
       invalid = buildCloudAuthCallbackPage(
         success: false,
         title: '连接未完成',
-        message: '请返回 WeekGlass，重新发起连接。',
+        message: '请返回 ${AppBrand.name}，重新发起连接。',
         brandMarkPng: brandMarkPng,
       ),
       failed = buildCloudAuthCallbackPage(
         success: false,
         title: '连接未完成',
-        message: '请返回 WeekGlass 查看原因，再重新发起连接。',
+        message: '请返回 ${AppBrand.name} 查看原因，再重新发起连接。',
         brandMarkPng: brandMarkPng,
       );
 

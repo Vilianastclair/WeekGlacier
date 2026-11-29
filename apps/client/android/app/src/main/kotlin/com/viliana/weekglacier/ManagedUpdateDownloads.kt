@@ -1,4 +1,4 @@
-package com.viliana.weekglass.weekglass
+package com.viliana.weekglacier
 
 import android.app.DownloadManager
 import android.content.Context
@@ -20,11 +20,11 @@ internal class ManagedUpdateDownloads(private val context: Context) {
         // Serialize enqueue, import and completion handling, including after Activity recreation.
         val worker = Executors.newSingleThreadExecutor()
         private val hashPattern = Regex("[a-f0-9]{64}")
-        private const val labelPrefix = "weekglass-update:"
+        private const val labelPrefix = "weekglacier-update:"
         private const val maximumSize = 256L * 1024 * 1024
 
         private fun updateUri(hash: String): Uri =
-            Uri.parse("https://cloud.viliana.cn/updates/v1/objects/${hash.take(2)}/$hash")
+            Uri.parse("https://cloud.viliana.cn/updates/weekglacier/v1/objects/${hash.take(2)}/$hash")
     }
 
     fun advance(call: MethodCall): Map<String, Any> {
@@ -67,7 +67,7 @@ internal class ManagedUpdateDownloads(private val context: Context) {
         if (row == null) {
             if (!start || id != null) return mapOf("state" to "missing")
             val request = DownloadManager.Request(uri)
-                .setTitle("WeekGlass 软件更新")
+                .setTitle("WeekGlacier 软件更新")
                 .setDescription(label)
                 .setMimeType("application/octet-stream")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_HIDDEN)

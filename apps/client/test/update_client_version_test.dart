@@ -35,8 +35,8 @@ void main() {
     server.listen((request) async {
       paths.add(request.uri.path);
       requests.add({
-        'version': request.headers.value('X-WeekGlass-Version'),
-        'build': request.headers.value('X-WeekGlass-Build'),
+        'version': request.headers.value('X-WeekGlacier-Version'),
+        'build': request.headers.value('X-WeekGlacier-Build'),
         'etag': request.headers.value('If-None-Match'),
         'authorization': request.headers.value('Authorization'),
         'cookie': request.headers.value('Cookie'),
@@ -122,8 +122,8 @@ void main() {
   });
   test('only two non-identifying headers, bounded valid values', () {
     expect(UpdateClientVersion('0.22.4', 53).headers, {
-      'X-WeekGlass-Version': '0.22.4',
-      'X-WeekGlass-Build': '53',
+      'X-WeekGlacier-Version': '0.22.4',
+      'X-WeekGlacier-Build': '53',
     });
     for (final bad in ['', 'a b', 'x\nheader', 'x' * 65]) {
       expect(() => UpdateClientVersion(bad, 53), throwsFormatException);

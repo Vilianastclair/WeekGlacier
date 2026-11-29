@@ -17,7 +17,10 @@ def upstream_archive():
         return local
     # The original archive includes author-specific test material. Git users
     # fetch the pinned upstream source at build time instead of mirroring it.
-    cache = Path.home() / ".cache/weekglass-courseadapter/upstream"
+    cache = Path.home() / ".cache/weekglacier-courseadapter/upstream"
+    legacy_archive = Path.home() / ".cache/weekglass-courseadapter/upstream" / f"{PIN}.zip"
+    if not (cache / f"{PIN}.zip").is_file() and legacy_archive.is_file():
+        return legacy_archive
     cache.mkdir(parents=True, exist_ok=True)
     archive = cache / f"{PIN}.zip"
     if not archive.is_file():
@@ -112,7 +115,7 @@ def offline(name, s):
         s = s.replace('.getElementsByTag("option").filter { it.hasAttr("selected") }[0]', '.select("option[selected]")[0]')
     if name == "Parser":
         s = s.replace("    abstract fun generateCourseList", """    var confirmedTermWeeks: Int? = null
-    fun requireTermWeeks(): Int = confirmedTermWeeks ?: throw org.weekglass.courseadapter.TermWeeksRequired()
+    fun requireTermWeeks(): Int = confirmedTermWeeks ?: throw org.weekglacier.courseadapter.TermWeeksRequired()
     abstract fun generateCourseList""")
     if name == "THUParser":
         s = s.replace("var weekCount = 16", "val weekCount: Int get() = confirmedTermWeeks ?: 0")
@@ -222,6 +225,6 @@ def prepare(directory):
     rows.sort(key=lambda r:r['id'])
     data = dict(revision=PIN,adapters=rows)
     path = directory/"Registry.kt"
-    path.write_text("package org.weekglass.courseadapter\nimport parser.Parser\ninternal fun parserFor(id:String,source:String):Parser = when(id) {\n"+"\n".join(cases)+'\n        else -> throw IllegalArgumentException("Unknown adapter")\n}\n',encoding="utf8")
+    path.write_text("package org.weekglacier.courseadapter\nimport parser.Parser\ninternal fun parserFor(id:String,source:String):Parser = when(id) {\n"+"\n".join(cases)+'\n        else -> throw IllegalArgumentException("Unknown adapter")\n}\n',encoding="utf8")
     return data
 

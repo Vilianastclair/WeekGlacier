@@ -3,8 +3,6 @@
 
 #include <windows.h>
 
-inline constexpr wchar_t kWeekGlassWindowClass[] = L"Viliana.WeekGlass.Window";
-
 // Keep this identity stable across versions and portable installation paths.
 class SingleInstance {
  public:

@@ -9,7 +9,8 @@ plugins {
 val signingIdentity = Properties().apply {
     rootProject.file("signing.properties").inputStream().use { load(it) }
 }
-val unsignedRelease = providers.gradleProperty("weekglassUnsignedRelease").orNull == "true"
+val unsignedRelease = providers.gradleProperty("weekglacierUnsignedRelease").orNull == "true" ||
+    providers.gradleProperty("weekglassUnsignedRelease").orNull == "true"
 
 val courseEngine = rootProject.file("../../../tooling/course_adapter_engine")
 val courseDist = layout.buildDirectory.dir("course_parser").get().asFile
@@ -29,7 +30,7 @@ val parserLibraries = files(
 tasks.named("preBuild") { dependsOn(buildCourseEngine) }
 
 android {
-    namespace = "com.viliana.weekglass.weekglass"
+    namespace = "com.viliana.weekglacier"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -40,7 +41,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.viliana.weekglass"
+        applicationId = "com.viliana.weekglacier"
         minSdk = maxOf(flutter.minSdkVersion, 24)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

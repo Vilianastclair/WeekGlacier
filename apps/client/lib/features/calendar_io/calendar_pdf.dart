@@ -6,6 +6,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:weekglass_domain/weekglass_domain.dart';
 
+import '../../app/app_identity.dart';
 import 'calendar_codec.dart';
 
 part 'calendar_pdf_week.dart';
@@ -52,7 +53,10 @@ class CalendarPdf {
       throw const FormatException('导出日程超过 5000 条，请缩小日期范围。');
     }
     final font = pw.Font.ttf(chineseFont);
-    final doc = pw.Document(title: 'WeekGlass 周日程', author: 'WeekGlass');
+    final doc = pw.Document(
+      title: AppBrand.pdfTitle,
+      author: AppBrand.pdfAuthor,
+    );
     final printFont = font.getFont(pw.Context(document: doc.document));
     var week = DateTime.utc(
       first.year,

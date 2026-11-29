@@ -2,12 +2,24 @@
 $ErrorActionPreference = 'Stop'
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $VersionConfig = Get-Content (Join-Path $PSScriptRoot 'versions.json') -Raw | ConvertFrom-Json
-$ToolchainRoot = if ($env:WEEKGLASS_TOOLCHAIN_HOME) { $env:WEEKGLASS_TOOLCHAIN_HOME } else { [string]$VersionConfig.toolchainRoot }
+$ToolchainRoot = if ($env:WEEKGLACIER_TOOLCHAIN_HOME) {
+  $env:WEEKGLACIER_TOOLCHAIN_HOME
+} elseif ($env:WEEKGLASS_TOOLCHAIN_HOME) {
+  $env:WEEKGLASS_TOOLCHAIN_HOME
+} elseif (Test-Path ([string]$VersionConfig.toolchainRoot)) {
+  [string]$VersionConfig.toolchainRoot
+} elseif ($VersionConfig.legacyToolchainRoot -and (Test-Path ([string]$VersionConfig.legacyToolchainRoot))) {
+  [string]$VersionConfig.legacyToolchainRoot
+} else {
+  [string]$VersionConfig.toolchainRoot
+}
 $FlutterRoot = Join-Path $ToolchainRoot 'flutter'
 $JavaHome = Join-Path $ToolchainRoot 'jdk\current'
 $AndroidHome = Join-Path $ToolchainRoot 'android-sdk'
 $PubCache = Join-Path $ToolchainRoot 'pub-cache'
 $GradleHome = Join-Path $ToolchainRoot 'gradle-cache'
+$env:WEEKGLACIER_PROJECT_ROOT = $ProjectRoot
+$env:WEEKGLACIER_TOOLCHAIN_HOME = $ToolchainRoot
 $env:WEEKGLASS_PROJECT_ROOT = $ProjectRoot
 $env:WEEKGLASS_TOOLCHAIN_HOME = $ToolchainRoot
 $env:FLUTTER_ROOT = $FlutterRoot

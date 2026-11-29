@@ -2,6 +2,7 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include "brand_identity.h"
 #include "flutter_window.h"
 #include "single_instance.h"
 #include "utils.h"
@@ -10,8 +11,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
   SingleInstance single_instance;
   if (!single_instance.valid()) {
-    MessageBoxW(nullptr, L"WeekGlass \u542f\u52a8\u5931\u8d25\uff0c\u8bf7\u91cd\u8bd5\u3002",
-                L"WeekGlass", MB_OK | MB_ICONERROR);
+    MessageBoxW(nullptr, brand::kStartupFailedMessage, brand::kAppName,
+                MB_OK | MB_ICONERROR);
     return EXIT_FAILURE;
   }
   if (!single_instance.AcquireOrActivate()) return EXIT_SUCCESS;
@@ -36,7 +37,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"weekglass", origin, size)) {
+  if (!window.Create(brand::kAppName, origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

@@ -10,6 +10,8 @@ import 'package:weekglass_data/weekglass_data.dart';
 
 import '../features/cloud/cloud_auth_service.dart';
 import '../features/cloud/cloud_connection.dart';
+import 'app_identity.dart';
+import 'windows_data_migration.dart';
 
 class AppServices {
   const AppServices({
@@ -28,7 +30,15 @@ class AppServices {
   }) async {
     final supportDirectory =
         dataDirectory ?? await getApplicationSupportDirectory();
-    final databasePath = p.join(supportDirectory.path, 'weekglass.sqlite3');
+    if (Platform.isWindows && dataDirectory == null) {
+      await WindowsDataMigration.migrateIfNeeded(
+        targetSupportDir: supportDirectory,
+      );
+    }
+    final databasePath = p.join(
+      supportDirectory.path,
+      AppIdentity.databaseFileName,
+    );
 
     final factory = Platform.isWindows
         ? _createWindowsFactory()

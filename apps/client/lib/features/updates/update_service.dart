@@ -11,6 +11,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../../app/app_identity.dart';
 import 'accepted_update.dart';
 import 'android_update_bridge.dart';
 import 'android_update_request.dart';
@@ -90,12 +91,18 @@ class UpdateService extends ChangeNotifier {
 
   static final instance = UpdateService._();
   static const currentVersion = String.fromEnvironment(
-    'WEEKGLASS_RELEASE_VERSION',
-    defaultValue: '0.22.15',
+    'WEEKGLACIER_RELEASE_VERSION',
+    defaultValue: String.fromEnvironment(
+      'WEEKGLASS_RELEASE_VERSION',
+      defaultValue: '1.0.0',
+    ),
   );
   static const currentBuild = int.fromEnvironment(
-    'WEEKGLASS_RELEASE_BUILD',
-    defaultValue: 64,
+    'WEEKGLACIER_RELEASE_BUILD',
+    defaultValue: int.fromEnvironment(
+      'WEEKGLASS_RELEASE_BUILD',
+      defaultValue: 68,
+    ),
   );
   Future<void> Function()? beforeInstall;
   Future<void> Function()? beforeAndroidInstall;
@@ -104,7 +111,7 @@ class UpdateService extends ChangeNotifier {
   /// The planner supplies this gate so a new modal or a drag is not cut off.
   bool Function()? canInstallAutomatically;
   bool get _automaticInstallAllowed => canInstallAutomatically?.call() ?? true;
-  static const _laterKey = 'weekglass_deferred_restart_windows_x64';
+  static const _laterKey = AppIdentity.deferredRestartKey;
   bool _restartPromptPending = false;
   bool get shouldPromptForRestart => _restartPromptPending && ready && !busy;
   bool get sealingForInstall => isMac && _mac.sealing;
@@ -144,10 +151,8 @@ class UpdateService extends ChangeNotifier {
   );
   bool get ready => isAndroid ? _androidArtifact != null : _stage != null;
   String get _platform => isAndroid ? 'android-arm64' : 'windows-x64';
-  String get _floorKey => isAndroid
-      ? 'weekglass_update_floor_android_arm64'
-      : 'weekglass_update_floor';
-  String get _skipKey => 'weekglass_skipped_update_$_platform';
+  String get _floorKey => AppIdentity.updateFloorKey(isAndroid: isAndroid);
+  String get _skipKey => AppIdentity.updateSkipKey(_platform);
 
   final _android = const AndroidUpdateBridge();
   final _secure = const FlutterSecureStorage();
@@ -616,7 +621,7 @@ class UpdateService extends ChangeNotifier {
       }
 
       step = '准备更新目录';
-      final stageName = '.weekglass-stage-$nonce';
+      final stageName = '${AppIdentity.windowsStagePrefix}$nonce';
       staging = Directory((await updateChild(current.parent, stageName)).path);
       await staging.create(recursive: true);
       await job.create(recursive: true);
@@ -1229,10 +1234,10 @@ class UpdateService extends ChangeNotifier {
         _show('已打开 Android 安装器，请在系统界面确认');
       case AndroidInstallResult.deferred:
         _androidHandoffPending = true;
-        _show('更新已就绪，返回 WeekGlass 后自动打开安装器');
+        _show('更新已就绪，返回 ${AppBrand.name} 后自动打开安装器');
       case AndroidInstallResult.permissionRequired:
         needsInstallPermission = true;
-        _show('Android 需要授权 WeekGlass 安装更新');
+        _show('Android 需要授权 ${AppBrand.name} 安装更新');
     }
   }
 
@@ -1345,10 +1350,12 @@ class UpdateService extends ChangeNotifier {
       stageVerified = true;
       step = '准备更新安装器';
       final current = _installation;
-      final helper = File(p.join(current.path, 'weekglass_updater.exe'));
+      final helper = File(
+        p.join(current.path, AppIdentity.windowsUpdaterExecutable),
+      );
       if (!await helper.exists()) throw const FileSystemException('缺少更新安装器');
       final copy = await helper.copy(
-        (await updateChild(job, 'weekglass_updater.exe')).path,
+        (await updateChild(job, AppIdentity.windowsUpdaterExecutable)).path,
       );
       final file = await updateChild(job, 'job.json');
       await file.writeAsString(
@@ -1401,13 +1408,13 @@ class UpdateService extends ChangeNotifier {
   static Future<void> completeUpdateBoot(List<String> args) async {
     final all = [...args, ...launchArguments];
     final values = all
-        .where((x) => x.startsWith('--weekglass-update-job='))
+        .where((x) => x.startsWith(AppIdentity.windowsUpdateJobFlag))
         .toList();
     if (values.length != 1) return;
     try {
       final root = await instance._root();
       final file = File(
-        values.single.substring('--weekglass-update-job='.length),
+        values.single.substring(AppIdentity.windowsUpdateJobFlag.length),
       );
       final jobs = p.join(root.absolute.path, 'jobs');
       if (!p.isWithin(jobs, file.absolute.path) ||

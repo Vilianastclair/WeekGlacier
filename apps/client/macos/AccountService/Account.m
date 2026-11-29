@@ -2,7 +2,7 @@
 #import <Security/Security.h>
 #import <xpc/xpc.h>
 
-// A newly enrolled WeekGlass session belongs to this service. The host receives
+// A newly enrolled WeekGlacier session belongs to this service. The host receives
 // an opaque session ID and online, short-lived access grants, never a stored
 // refresh token. All requests for these grants go to the enrolled origin.
 
@@ -15,7 +15,7 @@ static NSDictionary *failure(NSString *code, NSInteger status) {
 static NSDictionary *item(void) {
     return @{(__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,
              (__bridge id)kSecAttrService:[[NSBundle mainBundle] bundleIdentifier],
-             (__bridge id)kSecAttrAccount:@"WeekGlass account v1",
+             (__bridge id)kSecAttrAccount:@"WeekGlacier account v1",
              (__bridge id)kSecUseDataProtectionKeychain:@NO,
              (__bridge id)kSecAttrSynchronizable:@NO};
 }
@@ -155,10 +155,10 @@ static NSDictionary *operate(NSDictionary *message) {
         for(NSString *k in @[@"device_id",@"code",@"code_verifier",@"redirect_uri",@"server_id"])if(!string(message[k]))return failure(@"invalid_grant",400);
         NSURLComponents *u=[NSURLComponents componentsWithString:message[@"redirect_uri"]];
         if(![u.scheme isEqual:@"http"] || ![u.host isEqual:@"127.0.0.1"] || ![u.path isEqual:@"/oauth/callback"] || u.port.integerValue<1024 || u.port.integerValue>65535 || u.user || u.password || u.query || u.fragment)return failure(@"invalid_callback",400);
-        body=@{@"grant_type":@"authorization_code",@"client_id":@"weekglass-native",@"device_id":message[@"device_id"],@"code":message[@"code"],@"code_verifier":message[@"code_verifier"],@"redirect_uri":message[@"redirect_uri"]};
+        body=@{@"grant_type":@"authorization_code",@"client_id":@"weekglacier-native",@"device_id":message[@"device_id"],@"code":message[@"code"],@"code_verifier":message[@"code_verifier"],@"redirect_uri":message[@"redirect_uri"]};
     }else {
         if(!rec)return failure(@"unknown_session",401);
-        body=@{@"grant_type":@"refresh_token",@"client_id":@"weekglass-native",@"device_id":rec[@"device_id"],@"refresh_token":rec[@"refresh"]};
+        body=@{@"grant_type":@"refresh_token",@"client_id":@"weekglacier-native",@"device_id":rec[@"device_id"],@"refresh_token":rec[@"refresh"]};
     }
     NSDictionary *grant=post(origin,NO,body);
     if(grant[@"error"])return grant;
@@ -211,6 +211,6 @@ int main(void) {
 #ifdef WG_TEST_SERVER_CA
     SecKeychainSetUserInteractionAllowed(false);
 #endif
-    queue=dispatch_queue_create("com.viliana.weekglass.account",DISPATCH_QUEUE_SERIAL);
+    queue=dispatch_queue_create("com.viliana.weekglacier.account",DISPATCH_QUEUE_SERIAL);
     xpc_main(acceptHost);
 }

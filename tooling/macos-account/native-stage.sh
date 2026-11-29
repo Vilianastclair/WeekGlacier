@@ -6,19 +6,19 @@ mode="$1"; key="$2"
 root="$(cd "$(dirname "$0")/../.." && pwd -P)"
 leaf=942A2793EB98F519A4D23E5626C96D2EED0FA03C
 cpu="$(uname -m)"; case "$cpu" in arm64) arch=arm64 ;; x86_64) arch=x64 ;; *) exit 2 ;; esac
-stage="$RUNNER_TEMP/weekglass-signing"
+stage="$RUNNER_TEMP/weekglacier-signing"
 mkdir -p "$stage"
 case "$key" in
-  app-a-"$arch") app="$stage/A/WeekGlass.app"; target=WeekGlass; id=com.viliana.weekglass; selected="$(python3 "$root/tooling/macos-account/version.py" a)" ;;
-  app-b-arm64) [[ "$arch" == arm64 ]]; app="$stage/B/WeekGlass.app"; target=WeekGlass; id=com.viliana.weekglass; selected="$(python3 "$root/tooling/macos-account/version.py" b)" ;;
+  app-a-"$arch") app="$stage/A/WeekGlacier.app"; target=WeekGlacier; id=com.viliana.weekglacier; selected="$(python3 "$root/tooling/macos-account/version.py" a)" ;;
+  app-b-arm64) [[ "$arch" == arm64 ]]; app="$stage/B/WeekGlacier.app"; target=WeekGlacier; id=com.viliana.weekglacier; selected="$(python3 "$root/tooling/macos-account/version.py" b)" ;;
   *) echo 'Unexpected native signing key' >&2; exit 2 ;;
 esac
 version="${selected%+*}"; build="${selected##*+}"
 binary="$app/Contents/MacOS/$target"; req="$stage/request-$key"
 rule="identifier \"$id\" and certificate leaf = H\"$leaf\""
 if [[ "$mode" == seal ]]; then
-  helper="$stage/WeekGlassAccount.xpc"
-  codesign --verify --strict -R "=identifier \"com.viliana.weekglass.account\" and certificate leaf = H\"$leaf\"" "$helper"
+  helper="$stage/WeekGlacierAccount.xpc"
+  codesign --verify --strict -R "=identifier \"com.viliana.weekglacier.account\" and certificate leaf = H\"$leaf\"" "$helper"
   cd "$root/apps/client"
   public="$(plutil -extract public_ed_key raw -o - "$root/tooling/macos-update.json")"
   url="$(plutil -extract "$arch" raw -o - "$root/tooling/macos-update.json")"
@@ -28,11 +28,11 @@ if [[ "$mode" == seal ]]; then
     printf 'WG_MAC_UPDATE_PUBLIC_KEY = %s\n' "$public"
   } > "$cfg"
   flutter --suppress-analytics pub get --enforce-lockfile
-  XCODE_XCCONFIG_FILE="$cfg" flutter --suppress-analytics build macos --release --no-pub --build-name "$version" --build-number "$build" --dart-define="WEEKGLASS_RELEASE_VERSION=$version" --dart-define="WEEKGLASS_RELEASE_BUILD=$build"
-  mkdir -p "$(dirname "$app")"; ditto "$PWD/build/macos/Build/Products/Release/WeekGlass.app" "$app"
+  XCODE_XCCONFIG_FILE="$cfg" flutter --suppress-analytics build macos --release --no-pub --build-name "$version" --build-number "$build" --dart-define="WEEKGLACIER_RELEASE_VERSION=$version" --dart-define="WEEKGLACIER_RELEASE_BUILD=$build" --dart-define="WEEKGLASS_RELEASE_VERSION=$version" --dart-define="WEEKGLASS_RELEASE_BUILD=$build"
+  mkdir -p "$(dirname "$app")"; ditto "$PWD/build/macos/Build/Products/Release/WeekGlacier.app" "$app"
   mkdir -p "$app/Contents/XPCServices"
-  ditto "$helper" "$app/Contents/XPCServices/WeekGlassAccount.xpc"
-  ditto "${WEEKGLASS_MAC_COURSE_RUNTIME_DIR:?}" "$app/Contents/Resources/course_adapter"
+  ditto "$helper" "$app/Contents/XPCServices/WeekGlacierAccount.xpc"
+  ditto "${WEEKGLACIER_MAC_COURSE_RUNTIME_DIR:-${WEEKGLASS_MAC_COURSE_RUNTIME_DIR:?}}" "$app/Contents/Resources/course_adapter"
   codesign --display --entitlements - --xml "$app" > "$stage/$key.entitlements"
   if /usr/libexec/PlistBuddy -c 'Print :com.apple.security.get-task-allow' "$stage/$key.entitlements" >/dev/null 2>&1; then
     /usr/libexec/PlistBuddy -c 'Delete :com.apple.security.get-task-allow' "$stage/$key.entitlements"

@@ -877,7 +877,7 @@ void main() {
             expect(accepted.headers.value('X-Content-Type-Options'), 'nosniff');
             final acceptedPage = await utf8.decoder.bind(accepted).join();
             expect(acceptedPage, contains('连接已完成'));
-            expect(acceptedPage, contains('返回 WeekGlass 继续'));
+            expect(acceptedPage, contains('返回 WeekGlacier 继续'));
             expect(acceptedPage, isNot(contains('valid-code')));
             expect(
               acceptedPage,

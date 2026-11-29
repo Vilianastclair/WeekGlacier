@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -9,6 +10,7 @@ import 'package:weekglass_data/weekglass_data.dart';
 import 'package:weekglass_domain/weekglass_domain.dart';
 import 'package:weekglass_design_system/weekglass_design_system.dart';
 
+import '../../app/app_icon_sync.dart';
 import '../course_import/teaching_term.dart';
 import '../course_import/school_adapter.dart';
 import '../course_import/whu_timetable.dart';
@@ -579,6 +581,7 @@ class PlannerController extends ChangeNotifier {
       glassStrength: glassStrength,
       glassMotion: glassMotion,
     );
+    unawaited(AppIconSync.instance.applySkin(skin));
   }
 
   String _appearanceJson(

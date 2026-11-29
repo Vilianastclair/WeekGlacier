@@ -2,7 +2,7 @@
 #import <xpc/xpc.h>
 
 void WGRegisterAccountBroker(id<FlutterBinaryMessenger> messenger) {
-    FlutterMethodChannel *channel=[FlutterMethodChannel methodChannelWithName:@"weekglass/macos_account" binaryMessenger:messenger];
+    FlutterMethodChannel *channel=[FlutterMethodChannel methodChannelWithName:@"weekglacier/macos_account" binaryMessenger:messenger];
     [channel setMethodCallHandler:^(FlutterMethodCall *call,FlutterResult result){
         if(![call.method isEqual:@"account"] || ![call.arguments isKindOfClass:NSString.class]){result(FlutterMethodNotImplemented);return;}
         NSData *data=[call.arguments dataUsingEncoding:NSUTF8StringEncoding];
@@ -14,7 +14,7 @@ void WGRegisterAccountBroker(id<FlutterBinaryMessenger> messenger) {
         }
         NSString *service=[idn stringByAppendingString:@".account"];
         NSString *rule=[NSString stringWithFormat:@"identifier \"%@\" and certificate leaf = H\"%@\"",service,leaf];
-        dispatch_queue_t queue=dispatch_queue_create("weekglass.account.call",DISPATCH_QUEUE_SERIAL);
+        dispatch_queue_t queue=dispatch_queue_create("weekglacier.account.call",DISPATCH_QUEUE_SERIAL);
         __block xpc_connection_t discovery=xpc_connection_create(service.UTF8String,queue);
         __block xpc_connection_t connection=NULL;
         __block BOOL completed=NO;

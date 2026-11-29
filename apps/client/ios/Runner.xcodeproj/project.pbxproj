@@ -16,6 +16,16 @@
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
+		CAD03A012600000000000002 /* AppIcon-amethyst@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = CAD03A012600000000000001 /* AppIcon-amethyst@2x.png */; };
+		CAD03A022600000000000002 /* AppIcon-amethyst@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = CAD03A022600000000000001 /* AppIcon-amethyst@3x.png */; };
+		CAD03A032600000000000002 /* AppIcon-champagne@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = CAD03A032600000000000001 /* AppIcon-champagne@2x.png */; };
+		CAD03A042600000000000002 /* AppIcon-champagne@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = CAD03A042600000000000001 /* AppIcon-champagne@3x.png */; };
+		CAD03A052600000000000002 /* AppIcon-glacier@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = CAD03A052600000000000001 /* AppIcon-glacier@2x.png */; };
+		CAD03A062600000000000002 /* AppIcon-glacier@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = CAD03A062600000000000001 /* AppIcon-glacier@3x.png */; };
+		CAD03A072600000000000002 /* AppIcon-graphite@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = CAD03A072600000000000001 /* AppIcon-graphite@2x.png */; };
+		CAD03A082600000000000002 /* AppIcon-graphite@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = CAD03A082600000000000001 /* AppIcon-graphite@3x.png */; };
+		CAD03A092600000000000002 /* AppIcon-rose_quartz@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = CAD03A092600000000000001 /* AppIcon-rose_quartz@2x.png */; };
+		CAD03A0A2600000000000002 /* AppIcon-rose_quartz@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = CAD03A0A2600000000000001 /* AppIcon-rose_quartz@3x.png */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -59,6 +69,16 @@
 		97C146FD1CF9000F007C117D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		CAD03A012600000000000001 /* AppIcon-amethyst@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "AppIcon-amethyst@2x.png"; sourceTree = "<group>"; };
+		CAD03A022600000000000001 /* AppIcon-amethyst@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "AppIcon-amethyst@3x.png"; sourceTree = "<group>"; };
+		CAD03A032600000000000001 /* AppIcon-champagne@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "AppIcon-champagne@2x.png"; sourceTree = "<group>"; };
+		CAD03A042600000000000001 /* AppIcon-champagne@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "AppIcon-champagne@3x.png"; sourceTree = "<group>"; };
+		CAD03A052600000000000001 /* AppIcon-glacier@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "AppIcon-glacier@2x.png"; sourceTree = "<group>"; };
+		CAD03A062600000000000001 /* AppIcon-glacier@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "AppIcon-glacier@3x.png"; sourceTree = "<group>"; };
+		CAD03A072600000000000001 /* AppIcon-graphite@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "AppIcon-graphite@2x.png"; sourceTree = "<group>"; };
+		CAD03A082600000000000001 /* AppIcon-graphite@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "AppIcon-graphite@3x.png"; sourceTree = "<group>"; };
+		CAD03A092600000000000001 /* AppIcon-rose_quartz@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "AppIcon-rose_quartz@2x.png"; sourceTree = "<group>"; };
+		CAD03A0A2600000000000001 /* AppIcon-rose_quartz@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "AppIcon-rose_quartz@3x.png"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -117,6 +137,7 @@
 			children = (
 				97C146FA1CF9000F007C117D /* Main.storyboard */,
 				97C146FD1CF9000F007C117D /* Assets.xcassets */,
+				CAD03A002600000000000000 /* AlternateIcons */,
 				97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */,
 				97C147021CF9000F007C117D /* Info.plist */,
 				1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */,
@@ -126,6 +147,23 @@
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
 			path = Runner;
+			sourceTree = "<group>";
+		};
+		CAD03A002600000000000000 /* AlternateIcons */ = {
+			isa = PBXGroup;
+			children = (
+				CAD03A012600000000000001 /* AppIcon-amethyst@2x.png */,
+				CAD03A022600000000000001 /* AppIcon-amethyst@3x.png */,
+				CAD03A032600000000000001 /* AppIcon-champagne@2x.png */,
+				CAD03A042600000000000001 /* AppIcon-champagne@3x.png */,
+				CAD03A052600000000000001 /* AppIcon-glacier@2x.png */,
+				CAD03A062600000000000001 /* AppIcon-glacier@3x.png */,
+				CAD03A072600000000000001 /* AppIcon-graphite@2x.png */,
+				CAD03A082600000000000001 /* AppIcon-graphite@3x.png */,
+				CAD03A092600000000000001 /* AppIcon-rose_quartz@2x.png */,
+				CAD03A0A2600000000000001 /* AppIcon-rose_quartz@3x.png */,
+			);
+			path = AlternateIcons;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -229,6 +267,16 @@
 				3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */,
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
+				CAD03A012600000000000002 /* AppIcon-amethyst@2x.png in Resources */,
+				CAD03A022600000000000002 /* AppIcon-amethyst@3x.png in Resources */,
+				CAD03A032600000000000002 /* AppIcon-champagne@2x.png in Resources */,
+				CAD03A042600000000000002 /* AppIcon-champagne@3x.png in Resources */,
+				CAD03A052600000000000002 /* AppIcon-glacier@2x.png in Resources */,
+				CAD03A062600000000000002 /* AppIcon-glacier@3x.png in Resources */,
+				CAD03A072600000000000002 /* AppIcon-graphite@2x.png in Resources */,
+				CAD03A082600000000000002 /* AppIcon-graphite@3x.png in Resources */,
+				CAD03A092600000000000002 /* AppIcon-rose_quartz@2x.png in Resources */,
+				CAD03A0A2600000000000002 /* AppIcon-rose_quartz@3x.png in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -383,7 +431,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.viliana.weekglass;
+				PRODUCT_BUNDLE_IDENTIFIER = com.viliana.weekglacier;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
@@ -398,7 +446,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.viliana.weekglass.RunnerUITests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.viliana.weekglacier.RunnerUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -414,7 +462,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.viliana.weekglass.RunnerUITests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.viliana.weekglacier.RunnerUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
 				TEST_TARGET_NAME = Runner;
@@ -428,7 +476,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.viliana.weekglass.RunnerUITests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.viliana.weekglacier.RunnerUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
 				TEST_TARGET_NAME = Runner;
@@ -561,7 +609,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.viliana.weekglass;
+				PRODUCT_BUNDLE_IDENTIFIER = com.viliana.weekglacier;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -583,7 +631,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.viliana.weekglass;
+				PRODUCT_BUNDLE_IDENTIFIER = com.viliana.weekglacier;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;

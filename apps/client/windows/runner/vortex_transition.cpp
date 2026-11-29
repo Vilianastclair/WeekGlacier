@@ -1,5 +1,6 @@
 #include "vortex_transition.h"
 #include "vortex_timing.h"
+#include "brand_identity.h"
 #include "single_instance.h"
 #include <dwmapi.h>
 #include <flutter/method_result_functions.h>
@@ -71,7 +72,7 @@ VortexTransition::VortexTransition(HWND window, flutter::BinaryMessenger* messen
                                    AnchorQuery taskbar_query)
     : window_(window),
       instance_token_(NextToken()),
-      channel_(messenger, "weekglass/vortex", &flutter::StandardMethodCodec::GetInstance()),
+      channel_(messenger, brand::kVortexChannel, &flutter::StandardMethodCodec::GetInstance()),
       taskbar_query_(std::move(taskbar_query)) {
   // A taskbar or a window-manager client may call ShowWindow directly,
   // bypassing WM_SYSCOMMAND. Intercept only this HWND on its own UI thread.

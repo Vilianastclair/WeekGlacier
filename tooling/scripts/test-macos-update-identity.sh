@@ -9,7 +9,7 @@ Use a disposable macOS login with an unlocked login keychain. Two local test
 apps use the same unique bundle ID, release sandbox and different ad hoc code
 identities. The current app is replaced at the same path between launches.
 This test starts the local executables directly; test downloaded app opening
-separately through Finder. No real WeekGlass data or Keychain item is used.
+separately through Finder. No real WeekGlacier data or Keychain item is used.
 EOF
 }
 
@@ -26,10 +26,10 @@ if [[ "$(uname -s)" != Darwin ]]; then
 fi
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
-scratch="$(mktemp -d "${TMPDIR:-/tmp}/weekglass-identity.XXXXXX")"
+scratch="$(mktemp -d "${TMPDIR:-/tmp}/weekglacier-identity.XXXXXX")"
 trap 'rm -rf -- "$scratch"' EXIT
 if [[ -z "$evidence" ]]; then
-  evidence="$(mktemp -d "${TMPDIR:-/tmp}/weekglass-identity-logs.XXXXXX")"
+  evidence="$(mktemp -d "${TMPDIR:-/tmp}/weekglacier-identity-logs.XXXXXX")"
 else
   # Each run writes to its own directory, even when the log parent is reused.
   mkdir -p "$evidence"
@@ -40,9 +40,9 @@ printf 'Upgrade identity evidence: %s\n' "$evidence"
 cd "$scratch"
 scratch="$(pwd -P)"
 run_id="$(/usr/bin/uuidgen | tr '[:upper:]' '[:lower:]')"
-bundle_id="com.viliana.weekglass.identity-test.$run_id"
+bundle_id="com.viliana.weekglacier.identity-test.$run_id"
 entitlements="$root/apps/client/macos/Runner/Release.entitlements"
-app_name='WeekGlass Identity Test.app'
+app_name='WeekGlacier Identity Test.app'
 active="$scratch/live/$app_name"
 old="$scratch/old/$app_name"
 new="$scratch/new/$app_name"
@@ -63,7 +63,7 @@ build() {
 <plist version="1.0">
 <dict>
   <key>CFBundleIdentifier</key><string>$bundle_id</string>
-  <key>CFBundleName</key><string>WeekGlass Identity Test</string>
+  <key>CFBundleName</key><string>WeekGlacier Identity Test</string>
   <key>CFBundleExecutable</key><string>probe</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$version.0</string>

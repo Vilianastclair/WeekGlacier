@@ -38,7 +38,7 @@ void main() {
 
   Map<String, dynamic> identity() => {
     'schema': 1,
-    'product': 'weekglass',
+    'product': 'weekglacier',
     'platform': 'android-arm64',
     'channel': 'stable',
     'version': channelVersion,
@@ -53,7 +53,7 @@ void main() {
       'min_updater': 1,
       'files': [
         {
-          'path': 'weekglass.apk',
+          'path': 'weekglacier.apk',
           'size': apk.length,
           'sha256': apkHash,
           'full': {'encoding': 'raw', 'size': apk.length, 'sha256': apkHash},
@@ -68,7 +68,7 @@ void main() {
   List<int> channelBytes() => utf8.encode(
     jsonEncode({
       ...identity(),
-      'kind': 'weekglass-channel',
+      'kind': 'weekglacier-channel',
       'manifest': {
         'size': manifestBytes().length,
         'sha256': manifestHash(),
@@ -250,7 +250,7 @@ void main() {
       await service.check();
       await service.download();
 
-      expect(service.message, '更新已就绪，返回 WeekGlass 后自动打开安装器');
+      expect(service.message, '更新已就绪，返回 WeekGlacier 后自动打开安装器');
       expect(
         AndroidUpdateRequest.parse(await marker().readAsString()).handedOff,
         isFalse,
@@ -403,7 +403,7 @@ void main() {
     'Android skips only the chosen build and retains manual checking',
     () async {
       await const FlutterSecureStorage().write(
-        key: 'weekglass_skipped_update_windows-x64',
+        key: 'weekglacier_skipped_update_windows-x64',
         value: '$channelBuild',
       );
       await service.checkOnStartup();
@@ -508,7 +508,7 @@ void main() {
     await service.acceptStartupUpdate(service.startupOffer!);
 
     expect(service.startupOffer, isNull);
-    expect(service.message, '更新已就绪，返回 WeekGlass 后自动打开安装器');
+    expect(service.message, '更新已就绪，返回 WeekGlacier 后自动打开安装器');
     expect(writesAndHandoff, ['pending writes', 'installer']);
     expect(calls.last.arguments, containsPair('systemPermissionPrompt', true));
     final opened = Completer<void>();

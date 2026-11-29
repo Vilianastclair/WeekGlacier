@@ -49,9 +49,9 @@ void main() {
     temp = await Directory.systemTemp.createTemp('weekglass-update-prompt-');
     updateRoot = await Directory(p.join(temp.path, 'updates')).create();
     installation = await Directory(p.join(temp.path, 'install')).create();
-    await File(p.join(installation.path, 'weekglass.exe'))
+    await File(p.join(installation.path, 'weekglacier.exe'))
         .writeAsBytes(feed.executable);
-    await File(p.join(installation.path, 'weekglass_updater.exe'))
+    await File(p.join(installation.path, 'weekglacier_updater.exe'))
         .writeAsBytes(feed.helper);
   });
 
@@ -223,7 +223,7 @@ void main() {
       await pumpApp(tester);
       await checkOnLaunch(tester);
       expect(title, findsOneWidget);
-      expect(find.text('WeekGlass ${feed.version} 已发布，是否更新？'), findsOneWidget);
+      expect(find.text('WeekGlacier ${feed.version} 已发布，是否更新？'), findsOneWidget);
       final dialog = find.byType(GlassAlertDialog);
       expect(dialog, findsOneWidget);
       expect(
@@ -328,7 +328,7 @@ void main() {
       expect(reads, [WindowsStartupFeed.channelPath]);
       expect(title, findsNothing);
 
-      const channel = MethodChannel('weekglass/desktop');
+      const channel = MethodChannel('weekglacier/desktop');
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       Future<void> openFromWindows() async {

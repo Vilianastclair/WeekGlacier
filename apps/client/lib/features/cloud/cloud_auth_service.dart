@@ -11,11 +11,12 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 import 'package:weekglass_data/weekglass_data.dart';
 
+import '../../app/app_identity.dart';
 import '../updates/update_service.dart';
 import 'cloud_auth_callback_page.dart';
 
-const officialCloudOrigin = 'https://cloud.viliana.cn';
-const legacyOfficialCloudOrigin = 'https://cloud.viliana.cn:8443';
+const officialCloudOrigin = AppIdentity.officialCloudOrigin;
+const legacyOfficialCloudOrigin = AppIdentity.legacyOfficialCloudOrigin;
 
 enum CloudPortalPage {
   account(''),
@@ -46,10 +47,10 @@ class CloudApiException extends SyncRequestException {
 enum CloudLoginPhase { checkingServer, waitingForBrowser, exchanging, saving }
 
 enum CloudDevicePlatform {
-  windows('windows', 'WeekGlass Windows'),
-  android('android', 'WeekGlass Android'),
-  macOS('macos', 'WeekGlass macOS'),
-  iOS('ios', 'WeekGlass iPhone');
+  windows('windows', '${AppBrand.name} Windows'),
+  android('android', '${AppBrand.name} Android'),
+  macOS('macos', '${AppBrand.name} macOS'),
+  iOS('ios', '${AppBrand.name} iPhone');
 
   const CloudDevicePlatform(this.id, this.label);
   final String id;
@@ -111,19 +112,38 @@ class SecureCloudTokenVault implements CloudTokenVault {
   static const _storage = FlutterSecureStorage(
     mOptions: MacOsOptions(usesDataProtectionKeychain: false),
   );
-  static const _key = 'weekglass.cloud.session.v1';
+  static const _key = AppIdentity.secureSessionKey;
+  static const _legacyKey = AppIdentity.legacySecureSessionKey;
   @override
-  Future<String?> read() => _storage.read(key: _key);
+  Future<String?> read() async {
+    final current = await _storage.read(key: _key);
+    if (current != null) return current;
+    final legacy = await _storage.read(key: _legacyKey);
+    if (legacy != null) {
+      try {
+        await _storage.write(key: _key, value: legacy);
+      } catch (_) {
+        // Returning the legacy value still keeps the migrated session active.
+      }
+    }
+    return legacy;
+  }
+
   @override
   Future<void> write(String value) => _storage.write(key: _key, value: value);
   @override
-  Future<void> clear() => _storage.delete(key: _key);
+  Future<void> clear() async {
+    await _storage.delete(key: _key);
+    try {
+      await _storage.delete(key: _legacyKey);
+    } catch (_) {}
+  }
 }
 
 /// The native broker owns the refresh credential. Dart keeps the current
 /// short-lived access grant in memory and uses an opaque ID to request renewal.
 class MacCloudSessionVault implements CloudTokenVault {
-  static const _channel = MethodChannel('weekglass/macos_account');
+  static const _channel = MethodChannel(AppIdentity.macAccountChannel);
 
   Future<Map<String, dynamic>> _call(Map<String, dynamic> input) async {
     final reply = await _channel.invokeMethod<String>(
@@ -505,7 +525,7 @@ class CloudAuthService {
           .replace(
             queryParameters: {
               'response_type': 'code',
-              'client_id': 'weekglass-native',
+              'client_id': AppIdentity.oauthClientId,
               'redirect_uri': redirect,
               'code_challenge': challenge,
               'code_challenge_method': 'S256',
@@ -542,7 +562,7 @@ class CloudAuthService {
       login.checkCancellation();
       final grant = <String, dynamic>{
         'grant_type': 'authorization_code',
-        'client_id': 'weekglass-native',
+        'client_id': AppIdentity.oauthClientId,
         'code': code,
         'redirect_uri': redirect,
         'code_verifier': verifier,
@@ -826,7 +846,7 @@ class CloudAuthService {
               'POST',
               {
                 'grant_type': 'refresh_token',
-                'client_id': 'weekglass-native',
+                'client_id': AppIdentity.oauthClientId,
                 'refresh_token': old['refresh_token'],
                 'device_id': old['device_id'],
               },

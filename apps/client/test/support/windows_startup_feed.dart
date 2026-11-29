@@ -18,7 +18,7 @@ class WindowsStartupFeed {
 
   Map<String, dynamic> get _identity => {
     'schema': 1,
-    'product': 'weekglass',
+    'product': 'weekglacier',
     'platform': 'windows-x64',
     'channel': 'stable',
     'version': version,
@@ -33,8 +33,8 @@ class WindowsStartupFeed {
       'min_updater': 1,
       'files': [
         for (final (name, bytes) in [
-          ('weekglass.exe', executable),
-          ('weekglass_updater.exe', helper),
+          ('weekglacier.exe', executable),
+          ('weekglacier_updater.exe', helper),
         ])
           {
             'path': name,
@@ -60,7 +60,7 @@ class WindowsStartupFeed {
     jsonEncode({
       ..._identity,
       if (invalidChannel) 'product': 'invalid-release',
-      'kind': 'weekglass-channel',
+      'kind': 'weekglacier-channel',
       'manifest': {
         'size': manifest.length,
         'sha256': sha256(manifest),

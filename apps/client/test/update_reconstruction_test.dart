@@ -21,7 +21,7 @@ Future<Map<String, dynamic>> _entry(File base, File target, File patch) async {
   final targetSize = await target.length();
   final targetHash = await fileSha256(target);
   return {
-    'path': 'weekglass.apk',
+    'path': 'weekglacier.apk',
     'size': targetSize,
     'sha256': targetHash,
     'full': {'encoding': 'raw', 'size': targetSize, 'sha256': targetHash},

@@ -1,6 +1,7 @@
-package com.viliana.weekglass.weekglass
+package com.viliana.weekglacier
 
 import android.content.ClipData
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
@@ -18,6 +19,26 @@ import java.security.MessageDigest
 import java.util.zip.ZipFile
 
 class MainActivity : FlutterActivity() {
+    companion object {
+        private const val defaultSkinId = "moonstone"
+        private val skinAliasClasses = linkedMapOf(
+            "moonstone" to "com.viliana.weekglacier.MainActivityMoonstone",
+            "amethyst" to "com.viliana.weekglacier.MainActivityAmethyst",
+            "rose_quartz" to "com.viliana.weekglacier.MainActivityRoseQuartz",
+            "champagne" to "com.viliana.weekglacier.MainActivityChampagne",
+            "glacier" to "com.viliana.weekglacier.MainActivityGlacier",
+            "graphite" to "com.viliana.weekglacier.MainActivityGraphite",
+        )
+
+        internal fun isAliasEnabled(skinId: String, state: Int): Boolean =
+            when (state) {
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED -> false
+                PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> skinId == defaultSkinId
+                else -> false
+            }
+    }
+
     private var updateUiResumed = false
 
     override fun onResume() {
@@ -33,10 +54,57 @@ class MainActivity : FlutterActivity() {
     private fun canPresentUpdateUi(): Boolean =
         updateUiResumed && hasWindowFocus() && !isFinishing && !isDestroyed
 
+    private fun setSkinIcon(skin: String?): Boolean {
+        val targetClass = skin?.let { skinAliasClasses[it] } ?: return false
+        val pm = applicationContext.packageManager
+        val pkg = applicationContext.packageName
+        val targetComponent = ComponentName(pkg, targetClass)
+        val targetAlreadyEnabled = isAliasEnabled(skin, pm.getComponentEnabledSetting(targetComponent))
+        val othersAlreadyDisabled = skinAliasClasses.all { (id, className) ->
+            id == skin || !isAliasEnabled(id, pm.getComponentEnabledSetting(ComponentName(pkg, className)))
+        }
+        if (targetAlreadyEnabled && othersAlreadyDisabled) {
+            return true
+        }
+        pm.setComponentEnabledSetting(
+            targetComponent,
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            PackageManager.DONT_KILL_APP,
+        )
+        for ((id, className) in skinAliasClasses) {
+            if (id != skin) {
+                pm.setComponentEnabledSetting(
+                    ComponentName(pkg, className),
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP,
+                )
+            }
+        }
+        return true
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         CourseAdapterBridge(applicationContext).register(flutterEngine.dartExecutor.binaryMessenger)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.viliana.weekglass/updates")
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "weekglacier/app_icon")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "setSkinIcon" -> {
+                        val skin = if (call.arguments is Map<*, *>) {
+                            call.argument<String>("skin")
+                        } else {
+                            call.arguments as? String
+                        }
+                        try {
+                            result.success(setSkinIcon(skin))
+                        } catch (_: Exception) {
+                            result.success(false)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.viliana.weekglacier/updates")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "deviceInfo" -> {
@@ -99,7 +167,7 @@ class MainActivity : FlutterActivity() {
                                         val intent = Intent(Intent.ACTION_VIEW).apply {
                                             setDataAndType(uri, "application/vnd.android.package-archive")
                                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                            clipData = ClipData.newRawUri("WeekGlass update", uri)
+                                            clipData = ClipData.newRawUri("WeekGlacier update", uri)
                                         }
                                         // The installer handles both its unknown-source consent
                                         // and confirmation of the actual update.
@@ -186,7 +254,7 @@ class MainActivity : FlutterActivity() {
         val incoming = packageManager.getPackageArchiveInfo(apk.path, flags)
             ?: throw ApkVerificationFailure("archive_unreadable")
         val installed = packageManager.getPackageInfo(packageName, flags)
-        requireApk(incoming.packageName == packageName && packageName == "com.viliana.weekglass", "package_name")
+        requireApk(incoming.packageName == packageName && packageName == "com.viliana.weekglacier", "package_name")
         requireApk(expectedBuild > installedBuild(installed), "already_installed")
         requireApk(
             installedBuild(incoming) == expectedBuild && incoming.versionName == expectedVersion,

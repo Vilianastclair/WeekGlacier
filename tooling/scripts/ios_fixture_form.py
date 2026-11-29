@@ -10,7 +10,7 @@ from weekglass_server import auth, auth_pages
 from weekglass_server.main import app as api
 
 password = Path(os.environ['WG_DISPOSABLE_PASSWORD_FILE']).read_text().strip()
-assert os.environ['WEEKGLASS_PUBLIC_ORIGIN'] == 'https://127.0.0.1:18766'
+assert (os.environ.get('WEEKGLACIER_PUBLIC_ORIGIN') or os.environ.get('WEEKGLASS_PUBLIC_ORIGIN')) == 'https://127.0.0.1:18766'
 render = auth.page
 
 

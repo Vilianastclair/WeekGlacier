@@ -14,7 +14,7 @@ final class MacUpdater: NSObject, SPUUpdaterDelegate {
   private var sealed = false
 
   init(messenger: FlutterBinaryMessenger) {
-    channel = FlutterMethodChannel(name: "weekglass/macos_updates", binaryMessenger: messenger)
+    channel = FlutterMethodChannel(name: "weekglacier/macos_updates", binaryMessenger: messenger)
     super.init()
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self = self else { return result(FlutterMethodNotImplemented) }
@@ -51,7 +51,7 @@ final class MacUpdater: NSObject, SPUUpdaterDelegate {
     guard url.user == nil, url.password == nil, let host = url.host, !host.isEmpty else { return false }
     if url.scheme == "https" { return true }
     // Only the isolated integration application can consume a local test feed.
-    return Bundle.main.bundleIdentifier == "com.viliana.weekglass.updatesmoke" &&
+    return Bundle.main.bundleIdentifier == "com.viliana.weekglacier.updatesmoke" &&
       url.scheme == "http" && host == "127.0.0.1" && url.port == 18765
   }
 
@@ -133,6 +133,6 @@ final class MacUpdater: NSObject, SPUUpdaterDelegate {
   }
 
   private func failure(_ message: String) -> NSError {
-    NSError(domain: "com.viliana.weekglass.updates", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
+    NSError(domain: "com.viliana.weekglacier.updates", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
   }
 }

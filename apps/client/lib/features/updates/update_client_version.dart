@@ -1,3 +1,5 @@
+import '../../app/app_identity.dart';
+
 /// Release routing hints only: never a device, account or installation ID.
 class UpdateClientVersion {
   UpdateClientVersion(this.version, this.build) {
@@ -10,7 +12,7 @@ class UpdateClientVersion {
   final String version;
   final int build;
   Map<String, String> get headers => {
-    'X-WeekGlass-Version': version,
-    'X-WeekGlass-Build': '$build',
+    AppIdentity.updateVersionHeader: version,
+    AppIdentity.updateBuildHeader: '$build',
   };
 }

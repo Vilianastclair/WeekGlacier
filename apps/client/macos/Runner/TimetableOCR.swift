@@ -11,7 +11,7 @@ enum TimetableOCR {
   }
 
   static func register(with messenger: FlutterBinaryMessenger) {
-    let channel = FlutterMethodChannel(name: "weekglass/timetable_ocr", binaryMessenger: messenger)
+    let channel = FlutterMethodChannel(name: "weekglacier/timetable_ocr", binaryMessenger: messenger)
     var recognizing = false
     channel.setMethodCallHandler { call, result in
       switch call.method {

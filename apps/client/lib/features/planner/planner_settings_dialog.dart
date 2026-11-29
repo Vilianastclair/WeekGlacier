@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:weekglass_domain/weekglass_domain.dart';
 import 'package:weekglass_design_system/weekglass_design_system.dart';
 
+import '../../app/app_identity.dart';
 import '../../app/event_reminders.dart';
 import '../cloud/cloud_connection.dart';
 import '../cloud/cloud_portal_link.dart';
@@ -481,7 +482,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
       sent = await DesktopReminders.testNotification();
     } on PlatformException catch (error) {
       if (error.code == 'notifications_disabled') {
-        failure = '请在系统设置的“通知”中允许 WeekGlass 通知。';
+        failure = '请在系统设置的“通知”中允许 ${AppBrand.name} 通知。';
       }
     } catch (_) {
       // A desktop notification service can be unavailable.
@@ -576,9 +577,7 @@ class _SupportLink extends StatelessWidget {
         onTap: () => openBrowserLink(
           context,
           Uri.parse(
-            star
-                ? 'https://github.com/Vilianastclair/WeekGlass'
-                : 'https://cloud.viliana.cn/support',
+            star ? AppBrand.githubRepositoryUrl : AppBrand.supportUrl,
           ),
         ),
         child: ConstrainedBox(

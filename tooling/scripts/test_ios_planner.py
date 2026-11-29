@@ -57,7 +57,7 @@ def main():
     base = APP / "build/ios-planner-test"
     base.mkdir(parents=True, exist_ok=True)
     result = Path(tempfile.mkdtemp(dir=base, prefix="run-")) / "Planner.xcresult"
-    sim = output("xcrun", "simctl", "create", f"WeekGlass UI {os.getpid()}", device, runtime)
+    sim = output("xcrun", "simctl", "create", f"WeekGlacier UI {os.getpid()}", device, runtime)
     try:
         print(f"{device}  {runtime}\n{result}", flush=True)
         run("xcrun", "simctl", "boot", sim)

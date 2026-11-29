@@ -1,11 +1,11 @@
 {
   "arm64": {
-    "repo": "Vilianastclair/WeekGlass-macOS-validation",
+    "repo": "Vilianastclair/WeekGlacier-macOS-validation",
     "run": 45790371273,
     "commit": "524b14a3d513ca8b20e2e1e30a60c66ebbfaf046",
     "artifact": 15102093252,
     "key": "xpc-arm64",
-    "identifier": "com.viliana.weekglass.account",
+    "identifier": "com.viliana.weekglacier.account",
     "signer": "942a2793eb98f519a4d23e5626c96d2eed0fa03c",
     "cdhashes": [
       "1b8eaf3089941ef28940612c48886e3ede7c7b3e"
@@ -17,12 +17,12 @@
     }
   },
   "x64": {
-    "repo": "Vilianastclair/WeekGlass-macOS-validation",
+    "repo": "Vilianastclair/WeekGlacier-macOS-validation",
     "run": 45790371273,
     "commit": "524b14a3d513ca8b20e2e1e30a60c66ebbfaf046",
     "artifact": 15102308579,
     "key": "xpc-x64",
-    "identifier": "com.viliana.weekglass.account",
+    "identifier": "com.viliana.weekglacier.account",
     "signer": "942a2793eb98f519a4d23e5626c96d2eed0fa03c",
     "cdhashes": [
       "913fd261b8f99f36ec69b84789addbb9cbe7ee00"

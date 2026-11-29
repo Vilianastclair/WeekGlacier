@@ -9,6 +9,8 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:weekglass_design_system/weekglass_design_system.dart';
 
+import 'app/app_icon_sync.dart';
+import 'app/app_identity.dart';
 import 'app/app_services.dart';
 import 'app/event_reminders.dart';
 import 'app/windows_vortex.dart';
@@ -57,7 +59,7 @@ Future<void> runWeekGlass(
       size: Size(1280, 760),
       minimumSize: Size(800, 560),
       center: true,
-      title: 'WeekGlass 周计划',
+      title: AppBrand.plannerTitle,
       titleBarStyle: TitleBarStyle.hidden,
       windowButtonVisibility: false,
       backgroundColor: Color(0xFF0A0F20),
@@ -72,6 +74,7 @@ Future<void> runWeekGlass(
     cloud: services.cloud,
   );
   await controller.initialize();
+  unawaited(AppIconSync.instance.applySkin(controller.skin));
   final cloud = services.cloud;
   cloud?.refreshPlanner = controller.reloadAfterSync;
   cloud?.refreshSleepSchedule = controller.reloadSleepSchedule;
@@ -124,7 +127,7 @@ class WeekGlassApp extends StatelessWidget {
         }
         final service = updater;
         return MaterialApp(
-          title: "Viliana's WeekGlass",
+          title: AppBrand.materialTitle,
           debugShowCheckedModeBanner: false,
           navigatorObservers: [if (Platform.isWindows) WindowsVortex.instance],
           locale: const Locale('zh', 'CN'),

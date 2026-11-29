@@ -6,6 +6,7 @@ import UserNotifications
 class AppDelegate: FlutterAppDelegate, UNUserNotificationCenterDelegate {
   private var statusItem: NSStatusItem?
   private var desktop: FlutterMethodChannel?
+  private var appIconChannel: FlutterMethodChannel?
   private var macUpdater: MacUpdater?
   private var remindersReady = false
   private var pendingEvent: String?
@@ -17,7 +18,7 @@ class AppDelegate: FlutterAppDelegate, UNUserNotificationCenterDelegate {
       return
     }
     let messenger = controller.engine.binaryMessenger
-    let channel = FlutterMethodChannel(name: "weekglass/desktop", binaryMessenger: messenger)
+    let channel = FlutterMethodChannel(name: "weekglacier/desktop", binaryMessenger: messenger)
     desktop = channel
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self = self else { return result(FlutterMethodNotImplemented) }
@@ -42,17 +43,44 @@ class AppDelegate: FlutterAppDelegate, UNUserNotificationCenterDelegate {
         result(FlutterMethodNotImplemented)
       }
     }
+    let iconChannel = FlutterMethodChannel(name: "weekglacier/app_icon", binaryMessenger: messenger)
+    appIconChannel = iconChannel
+    iconChannel.setMethodCallHandler { call, result in
+      guard call.method == "setSkinIcon" else {
+        return result(FlutterMethodNotImplemented)
+      }
+      let skin = (call.arguments as? [String: Any])?["skin"] as? String ?? (call.arguments as? String)
+      guard let skin = skin,
+            ["moonstone", "amethyst", "rose_quartz", "champagne", "glacier", "graphite"].contains(skin) else {
+        return result(false)
+      }
+      let resourceName = "icon_\(skin)"
+      let url = Bundle.main.url(forResource: resourceName, withExtension: "png", subdirectory: "SkinIcons")
+        ?? Bundle.main.url(forResource: resourceName, withExtension: "png")
+      guard let iconUrl = url, let image = NSImage(contentsOf: iconUrl) else {
+        return result(false)
+      }
+      let apply = {
+        NSApplication.shared.applicationIconImage = image
+        result(true)
+      }
+      if Thread.isMainThread {
+        apply()
+      } else {
+        DispatchQueue.main.async(execute: apply)
+      }
+    }
     TimetableOCR.register(with: messenger)
     macUpdater = MacUpdater(messenger: messenger)
     WGRegisterAccountBroker(messenger)
 
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    item.button?.image = NSImage(systemSymbolName: "calendar", accessibilityDescription: "WeekGlass")
-    item.button?.toolTip = "WeekGlass 周计划"
+    item.button?.image = NSImage(systemSymbolName: "calendar", accessibilityDescription: "WeekGlacier")
+    item.button?.toolTip = "WeekGlacier 周计划"
     let menu = NSMenu()
     menu.addItem(withTitle: "显示周计划", action: #selector(showPlanner), keyEquivalent: "").target = self
     menu.addItem(.separator())
-    menu.addItem(withTitle: "退出 WeekGlass", action: #selector(NSApplication.terminate(_:)),
+    menu.addItem(withTitle: "退出 WeekGlacier", action: #selector(NSApplication.terminate(_:)),
                  keyEquivalent: "").target = NSApp
     item.menu = menu
     statusItem = item

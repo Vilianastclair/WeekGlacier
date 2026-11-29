@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:weekglass_design_system/weekglass_design_system.dart';
 
+import '../../app/app_identity.dart';
 import 'update_service.dart';
 
 enum _UpdateChoice { skip, update }
@@ -220,7 +221,7 @@ class _StartupUpdateDialog extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('WeekGlass ${offer.version} 已发布，是否更新？'),
+            Text('${AppBrand.name} ${offer.version} 已发布，是否更新？'),
             const SizedBox(height: 8),
             Text(
               isAndroid ? '后台下载后，请在系统确认安装。' : '下载完成后会询问是否重启安装。',
@@ -262,7 +263,7 @@ Future<void> showWindowsRestartPrompt(
         content: Text(
           service.busy
               ? service.message
-              : 'WeekGlass ${service.available?['version'] ?? ''} 已就绪。重启前会保存日程。',
+              : '${AppBrand.name} ${service.available?['version'] ?? ''} 已就绪。重启前会保存日程。',
         ),
         actions: [
           TextButton(

@@ -6,8 +6,8 @@ usage() {
 Usage: bash tooling/scripts/package-macos.sh [--course-asset PATH] [--java-home /path/to/JDK/Contents/Home]
 
 Build, validate, and open the macOS release app from a disposable installation.
-Run in a clean macOS graphical login without existing WeekGlass data.
-The DMG and local evidence are written to apps/client/build/weekglass-macos.
+Run in a clean macOS graphical login without existing WeekGlacier data.
+The DMG and local evidence are written to apps/client/build/weekglacier-macos.
 
 PATH points to a course_adapter directory with a prepared runtime, or its portable
 ZIP with course_adapter/{engine.jar,lib/,licenses/,parser.policy}. With the ZIP,
@@ -55,14 +55,14 @@ command -v flutter >/dev/null 2>&1 || die 'Put the pinned Flutter SDK from tooli
 command -v python3 >/dev/null 2>&1 || die 'Put Python 3 on PATH to write the distribution receipt.'
 
 cd "$root/apps/client"
-artifact_root="$PWD/build/weekglass-macos"
+artifact_root="$PWD/build/weekglacier-macos"
 mkdir -p "$artifact_root/verification"
 evidence="$(mktemp -d "$artifact_root/verification/package.XXXXXX")"
-scratch="$(mktemp -d "${TMPDIR:-/tmp}/weekglass-macos-package.XXXXXX")"
+scratch="$(mktemp -d "${TMPDIR:-/tmp}/weekglacier-macos-package.XXXXXX")"
 mount_point="$scratch/mounted"
 mounted=false
 cleanup() {
-  if { $mounted || [[ -e "$mount_point/WeekGlass.app" ]]; } && ! /usr/bin/hdiutil detach "$mount_point"; then
+  if { $mounted || [[ -e "$mount_point/WeekGlacier.app" ]]; } && ! /usr/bin/hdiutil detach "$mount_point"; then
     printf 'Could not detach the test image. Its files remain at %s.\n' "$scratch" >&2
     return
   fi
@@ -106,16 +106,16 @@ public_ed_key="$(/usr/bin/plutil -extract public_ed_key raw -o - "$update_config
   fi
 } 2>&1 | tee "$evidence/build.log"
 
-built_app="${signed_app:-$PWD/build/macos/Build/Products/Release/WeekGlass.app}"
+built_app="${signed_app:-$PWD/build/macos/Build/Products/Release/WeekGlacier.app}"
 leaf=942A2793EB98F519A4D23E5626C96D2EED0FA03C
 staging="$scratch/image"
-app="$staging/WeekGlass.app"
+app="$staging/WeekGlacier.app"
 mkdir -p "$staging"
 /usr/bin/ditto "$built_app" "$app"
 ln -s /Applications "$staging/Applications"
 
 plist="$app/Contents/Info.plist"
-bundle_id=com.viliana.weekglass
+bundle_id=com.viliana.weekglacier
 version="$(/usr/bin/plutil -extract CFBundleShortVersionString raw -o - "$plist")"
 build="$(/usr/bin/plutil -extract CFBundleVersion raw -o - "$plist")"
 expected_version="$(awk '$1 == "version:" { print $2; exit }' pubspec.yaml)"
@@ -151,7 +151,7 @@ verify_app() {
   printf '%s\n' "$signature"
   if [[ -n "$signed_app" ]]; then
     /usr/bin/codesign --verify -R "=identifier \"$bundle_id\" and certificate leaf = H\"$leaf\"" "$candidate"
-    vault="$candidate/Contents/XPCServices/WeekGlassAccount.xpc"
+    vault="$candidate/Contents/XPCServices/WeekGlacierAccount.xpc"
     /usr/bin/codesign --verify --strict --deep -R "=identifier \"$bundle_id.account\" and certificate leaf = H\"$leaf\"" "$vault"
     [[ "$(plutil -extract XPCService.JoinExistingSession raw -o - "$vault/Contents/Info.plist")" == true ]]
     /usr/bin/codesign --display --entitlements - --xml "$vault" > "$scratch/vault-entitlements.plist"
@@ -208,17 +208,17 @@ else
   printf 'This candidate has no bundled offline course parser.\n' | tee "$evidence/course-assets.log"
 fi
 
-filename="WeekGlass-macOS-$arch-$version.dmg"
+filename="WeekGlacier-macOS-$arch-$version.dmg"
 dmg="$scratch/$filename"
 mkdir -p "$mount_point" "$scratch/Applications"
 {
-  /usr/bin/hdiutil create -srcfolder "$staging" -volname WeekGlass -format UDZO -fs HFS+ "$dmg"
+  /usr/bin/hdiutil create -srcfolder "$staging" -volname WeekGlacier -format UDZO -fs HFS+ "$dmg"
   /usr/bin/hdiutil attach -readonly -nobrowse -mountpoint "$mount_point" "$dmg"
 } 2>&1 | tee "$evidence/image.log"
 mounted=true
 [[ "$(readlink "$mount_point/Applications")" == /Applications ]] || die 'The DMG has no Applications shortcut.'
-installed_app="$scratch/Applications/WeekGlass.app"
-/usr/bin/ditto "$mount_point/WeekGlass.app" "$installed_app"
+installed_app="$scratch/Applications/WeekGlacier.app"
+/usr/bin/ditto "$mount_point/WeekGlacier.app" "$installed_app"
 /usr/bin/hdiutil detach "$mount_point" 2>&1 | tee -a "$evidence/image.log"
 mounted=false
 verify_app "$installed_app" 2>&1 | tee "$evidence/copied-app.log"
@@ -285,7 +285,7 @@ receipt = {
     "build_host": "arm64" if host_arm == "1" else "x64",
     "updater": {"feed_url": feed_url, "public_ed_key": public_ed_key, "require_signed_feed": True,
                 "verify_before_extraction": True, "installer_xpc": True},
-    "code_signing": {"verified": True, "leaf_sha1": leaf, "vault_id": "com.viliana.weekglass.account",
+    "code_signing": {"verified": True, "leaf_sha1": leaf, "vault_id": "com.viliana.weekglacier.account",
                      "vault_cdhash": vault_cdhash} if vault_cdhash else {"verified": False},
     "adhoc_verified": not bool(vault_cdhash),
     "course_adapter": parser_included == "true",

@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'package:weekglass/app/app_identity.dart';
 import 'package:weekglass/features/updates/update_protocol.dart';
 
 typedef _OpenNative = Pointer<Void> Function(Uint32, Int32, Uint32);
@@ -59,9 +60,11 @@ Future<void> main(List<String> args) async {
     final health = File(job['health'] as String);
     final nonce = p.basename(jobFile.parent.path);
     if (p.dirname(target.path) != p.dirname(stage.path) ||
-        p.basename(stage.path) != '.weekglass-stage-$nonce' ||
+        p.basename(stage.path) != '${AppIdentity.windowsStagePrefix}$nonce' ||
         p.dirname(target.path) == target.path ||
-        !await File(p.join(target.path, 'weekglass.exe')).exists() ||
+        !await File(
+          p.join(target.path, AppIdentity.windowsExecutable),
+        ).exists() ||
         manifestFile.path != p.join(jobFile.parent.path, 'manifest.json') ||
         health.path != p.join(jobFile.parent.path, 'boot-ready') ||
         job['result'] != p.join(jobFile.parent.path, 'result.json') ||
@@ -81,9 +84,11 @@ Future<void> main(List<String> args) async {
     exitedSource = true;
     await verifyStagedUpdate(stage, manifest);
     backup = Directory(
-      p.join(target.parent.path, '.weekglass-previous-$nonce'),
+      p.join(target.parent.path, '${AppIdentity.windowsPreviousPrefix}$nonce'),
     );
-    failed = Directory(p.join(target.parent.path, '.weekglass-failed-$nonce'));
+    failed = Directory(
+      p.join(target.parent.path, '${AppIdentity.windowsFailedPrefix}$nonce'),
+    );
     if (await backup.exists() || await failed.exists()) {
       throw const FileSystemException('Backup already exists');
     }
@@ -97,9 +102,11 @@ Future<void> main(List<String> args) async {
       rethrow;
     }
     if (await health.exists()) await health.delete();
-    final process = await Process.start(p.join(target.path, 'weekglass.exe'), [
-      '--weekglass-update-job=${jobFile.path}',
-    ], workingDirectory: target.path);
+    final process = await Process.start(
+      p.join(target.path, AppIdentity.windowsExecutable),
+      ['${AppIdentity.windowsUpdateJobFlag}${jobFile.path}'],
+      workingDirectory: target.path,
+    );
     var ended = false;
     process.stdout.drain<void>();
     process.stderr.drain<void>();
@@ -147,7 +154,7 @@ Future<void> main(List<String> args) async {
     }
     if ((restored || (!swapped && exitedSource)) && target != null) {
       await Process.start(
-        p.join(target.path, 'weekglass.exe'),
+        p.join(target.path, AppIdentity.windowsExecutable),
         const [],
         workingDirectory: target.path,
         mode: ProcessStartMode.detached,

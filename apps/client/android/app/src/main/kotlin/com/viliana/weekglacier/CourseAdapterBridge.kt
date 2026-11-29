@@ -1,4 +1,4 @@
-package com.viliana.weekglass.weekglass
+package com.viliana.weekglacier
 
 import android.content.*
 import android.os.*
@@ -10,7 +10,7 @@ internal class CourseAdapterBridge(private val context: Context) {
     private var current: Read? = null
 
     fun register(messenger: BinaryMessenger) {
-        MethodChannel(messenger, "com.viliana.weekglass/courseadapter").setMethodCallHandler { call, result ->
+        MethodChannel(messenger, "com.viliana.weekglacier/courseadapter").setMethodCallHandler { call, result ->
             val text = call.arguments as? String
             when {
                 call.method != "handle" -> result.notImplemented()

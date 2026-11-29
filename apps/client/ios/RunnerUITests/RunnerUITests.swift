@@ -79,7 +79,7 @@ final class RunnerUITests: XCTestCase {
     address.typeText("https://127.0.0.1:18766\n")
     app.buttons["在浏览器中登录"].tap()
     let merge = app.buttons["合并并同步"]
-    XCTAssertTrue(merge.waitForExistence(timeout: 105), "Safari login did not return a usable session to WeekGlass")
+    XCTAssertTrue(merge.waitForExistence(timeout: 105), "Safari login did not return a usable session to WeekGlacier")
     merge.tap()
     let syncNow = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "立即同步")).firstMatch
     XCTAssertTrue(syncNow.waitForExistence(timeout: 12))
@@ -128,7 +128,7 @@ final class RunnerUITests: XCTestCase {
         // Files may wrap a basename in grid view or hide its extension.
         let matches = isDocument
           ? (word.hasPrefix(target) || word == String(target.suffix(8)) ||
-             (word.hasPrefix("weekglass") && target.hasPrefix(word)))
+             (word.hasPrefix("weekglacier") && target.hasPrefix(word)))
           : word == target
         if matches {
           let box = item.boundingBox
@@ -191,7 +191,7 @@ final class RunnerUITests: XCTestCase {
     formatter.calendar = calendar
     formatter.timeZone = calendar.timeZone
     formatter.dateFormat = "yyyyMMdd"
-    let filename = "WeekGlass-" + formatter.string(from: monday)
+    let filename = "WeekGlacier-" + formatter.string(from: monday)
     let day = "\(date.month!)月\(date.day!)日"
     let title = "Studio review " + String(UUID().uuidString.prefix(8))
     let editedTitle = title + " AM"

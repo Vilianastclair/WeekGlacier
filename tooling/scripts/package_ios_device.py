@@ -39,8 +39,8 @@ def is_macho(path):
 
 def prepare_payload(bundle, version, build):
     info = plistlib.loads((bundle / "Info.plist").read_bytes())
-    for key, expected in {"CFBundleDisplayName": "WeekGlass",
-                          "CFBundleIdentifier": "com.viliana.weekglass",
+    for key, expected in {"CFBundleDisplayName": "WeekGlacier",
+                          "CFBundleIdentifier": "com.viliana.weekglacier",
                           "CFBundleShortVersionString": version,
                           "CFBundleVersion": str(build),
                           "CFBundleSupportedPlatforms": ["iPhoneOS"],
@@ -83,8 +83,8 @@ def prepare_payload(bundle, version, build):
                  "Frameworks/App.framework/flutter_assets/FontManifest.json"):
         require((bundle / name).stat().st_size > 0, f"Missing {name}")
     fonts = json.loads((assets / "FontManifest.json").read_text())
-    require(any(f["family"] == "WeekGlassSans" and any(x["asset"] == "assets/fonts/NotoSansSC-Variable.ttf"
-                for x in f["fonts"]) for f in fonts), "WeekGlassSans font is not registered")
+    require(any(f["family"] in ("WeekGlacierSans", "WeekGlassSans") and any(x["asset"] == "assets/fonts/NotoSansSC-Variable.ttf"
+                for x in f["fonts"]) for f in fonts), "Bundled NotoSansSC font family is not registered")
     source_assets = sorted(p for p in (APP / "assets").rglob("*") if p.is_file())
     for src in source_assets:
         dst = assets / src.relative_to(APP)
@@ -117,7 +117,7 @@ def main():
     source = APP / "build/ios/iphoneos/Runner.app"
     product = APP / "build/ios/device-package"
     product.mkdir(parents=True, exist_ok=True)
-    name = f"WeekGlass-iOS-{version}-arm64-unsigned.ipa"
+    name = f"WeekGlacier-iOS-{version}-arm64-unsigned.ipa"
     with tempfile.TemporaryDirectory(dir=product.parent) as temp:
         stage = Path(temp)
         bundle = stage / "Payload/Runner.app"

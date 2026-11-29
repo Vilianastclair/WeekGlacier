@@ -1,16 +1,16 @@
-function Get-WeekGlassAndroidSigningPolicy {
+function Get-WeekGlacierAndroidSigningPolicy {
     $path = Join-Path $ProjectRoot 'apps/client/android/signing.properties'
     $identity = Get-Content -LiteralPath $path -Raw | ConvertFrom-StringData
     if ($identity.legacyCertificateSha256 -notmatch '^[0-9a-f]{64}$' -or
         $identity.productionCertificateSha256 -notmatch '^[0-9a-f]{64}$' -or
         $identity.productionCertificateSha256 -eq $identity.legacyCertificateSha256 -or
         $identity.rotationMinimumSdk -ne '33') {
-        throw 'Invalid WeekGlass Android signing policy.'
+        throw 'Invalid WeekGlacier Android signing policy.'
     }
     return $identity
 }
 
-function Invoke-WeekGlassAndroidSigningTool {
+function Invoke-WeekGlacierAndroidSigningTool {
     param([string]$Tool, [string[]]$Arguments)
     $lines = @(& $Tool @Arguments 2>&1 | ForEach-Object { $_.ToString() })
     if ($LASTEXITCODE -ne 0) {
@@ -19,7 +19,7 @@ function Invoke-WeekGlassAndroidSigningTool {
     return [pscustomobject]@{ lines = $lines; text = $lines -join "`n" }
 }
 
-function Get-WeekGlassApkSignerDigest {
+function Get-WeekGlacierApkSignerDigest {
     param([string]$Verification, [int]$RotationMinimumSdk = 0)
     $signerLabel = if ($RotationMinimumSdk) {
         "Signer \(minSdkVersion=$RotationMinimumSdk, maxSdkVersion=2147483647\)"
@@ -31,16 +31,16 @@ function Get-WeekGlassApkSignerDigest {
     return $match.Groups[1].Value.ToLowerInvariant()
 }
 
-function Assert-WeekGlassApkSigning {
+function Assert-WeekGlacierApkSigning {
     param(
         [string]$Signer,
         [string]$Apk,
         [ValidateSet('Bridge', 'Production')][string]$SigningMode
     )
-    $policy = Get-WeekGlassAndroidSigningPolicy
+    $policy = Get-WeekGlacierAndroidSigningPolicy
     $rotationSdk = if ($SigningMode -eq 'Production') { [int]$policy.rotationMinimumSdk } else { 0 }
-    $all = Invoke-WeekGlassAndroidSigningTool $Signer @('verify', '--verbose', '--print-certs', $Apk)
-    $digest = Get-WeekGlassApkSignerDigest $all.text $rotationSdk
+    $all = Invoke-WeekGlacierAndroidSigningTool $Signer @('verify', '--verbose', '--print-certs', $Apk)
+    $digest = Get-WeekGlacierApkSignerDigest $all.text $rotationSdk
     $expected = if ($SigningMode -eq 'Production') { $policy.productionCertificateSha256 } else { $policy.legacyCertificateSha256 }
     if ($digest -ne $expected) { throw "$SigningMode APK is missing its required signer." }
 
@@ -49,16 +49,16 @@ function Assert-WeekGlassApkSigning {
         if ($all.text -notmatch '(?m)^Verified using v3\.1 scheme .*: true$') {
             throw 'Production APK does not include a verified v3.1 signature.'
         }
-        $older = Invoke-WeekGlassAndroidSigningTool $Signer @('verify', '--verbose', '--print-certs', '--max-sdk-version', [string]($rotationSdk - 1), $Apk)
-        $compatibilityDigest = Get-WeekGlassApkSignerDigest $older.text
+        $older = Invoke-WeekGlacierAndroidSigningTool $Signer @('verify', '--verbose', '--print-certs', '--max-sdk-version', [string]($rotationSdk - 1), $Apk)
+        $compatibilityDigest = Get-WeekGlacierApkSignerDigest $older.text
         if ($compatibilityDigest -ne $policy.legacyCertificateSha256) {
             throw 'Production APK cannot cover-update the existing signer on older supported Android.'
         }
-        $lineage = Invoke-WeekGlassAndroidSigningTool $Signer @('lineage', '--in', $Apk, '--print-certs', '--verbose')
+        $lineage = Invoke-WeekGlacierAndroidSigningTool $Signer @('lineage', '--in', $Apk, '--print-certs', '--verbose')
         $certificates = [regex]::Matches($lineage.text, '(?m)^Signer #\d+ in lineage certificate SHA-256 digest: ([0-9a-f]{64})$')
         if ($certificates.Count -ne 2 -or $certificates[0].Groups[1].Value -ne $compatibilityDigest -or
             $certificates[1].Groups[1].Value -ne $digest) {
-            throw 'APK proof of rotation does not match the pinned WeekGlass signing lineage.'
+            throw 'APK proof of rotation does not match the pinned WeekGlacier signing lineage.'
         }
         $legacyCapabilities = $lineage.text.Substring($certificates[0].Index, ($certificates[1].Index - $certificates[0].Index))
         $required = @{ 'installed data' = 'true'; 'shared UID' = 'false'; 'permission' = 'false'; 'rollback' = 'false'; 'auth' = 'false' }
@@ -79,25 +79,42 @@ function Assert-WeekGlassApkSigning {
     }
 }
 
-function Get-WeekGlassAndroidSigningFiles {
+function Resolve-WeekGlacierSigningInput {
+    param([string]$SigningDirectory, [string]$PrimaryName, [string]$LegacyName)
+    $primary = Join-Path $SigningDirectory $PrimaryName
+    if (Test-Path -LiteralPath $primary -PathType Leaf) { return $primary }
+    $legacy = Join-Path $SigningDirectory $LegacyName
+    if (Test-Path -LiteralPath $legacy -PathType Leaf) { return $legacy }
+    return $primary
+}
+
+function Get-WeekGlacierAndroidSigningFiles {
     param([string]$SigningDirectory, [ValidateSet('Bridge', 'Production')][string]$SigningMode)
     # The password remains in an ACL-protected file read by apksigner, not this script.
+    $legacyStore = Resolve-WeekGlacierSigningInput $SigningDirectory 'weekglacier-legacy.p12' 'weekglass-legacy.p12'
     $files = @{
-        legacyStore = Join-Path $SigningDirectory 'weekglass-legacy.p12'
+        legacyStore = $legacyStore
+        legacyAlias = if ([IO.Path]::GetFileName($legacyStore) -like 'weekglacier-*') { 'weekglacier' } else { 'weekglass' }
         legacyPassword = Join-Path $SigningDirectory 'legacy-password'
     }
     if ($SigningMode -eq 'Production') {
-        $files.productionStore = Join-Path $SigningDirectory 'weekglass-production.p12'
+        $productionStore = Resolve-WeekGlacierSigningInput $SigningDirectory 'weekglacier-production.p12' 'weekglass-production.p12'
+        $files.productionStore = $productionStore
+        $files.productionAlias = if ([IO.Path]::GetFileName($productionStore) -like 'weekglacier-*') { 'weekglacier' } else { 'weekglass' }
         $files.productionPassword = Join-Path $SigningDirectory 'production-password'
-        $files.lineage = Join-Path $SigningDirectory 'weekglass-signing.lineage'
+        $files.lineage = Resolve-WeekGlacierSigningInput $SigningDirectory 'weekglacier-signing.lineage' 'weekglass-signing.lineage'
     }
-    foreach ($file in $files.Values) {
+    $filePaths = @($files.legacyStore, $files.legacyPassword)
+    if ($SigningMode -eq 'Production') {
+        $filePaths += @($files.productionStore, $files.productionPassword, $files.lineage)
+    }
+    foreach ($file in $filePaths) {
         if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
             throw "Required $SigningMode signing input is missing: $([IO.Path]::GetFileName($file))."
         }
     }
     $trusted = @([Security.Principal.WindowsIdentity]::GetCurrent().User.Value, 'S-1-5-18')
-    foreach ($path in @($SigningDirectory) + @($files.Values)) {
+    foreach ($path in @($SigningDirectory) + $filePaths) {
         $item = Get-Item -LiteralPath $path
         $access = (Get-Acl -LiteralPath $path).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
         if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 -or
@@ -108,7 +125,7 @@ function Get-WeekGlassAndroidSigningFiles {
     return $files
 }
 
-function New-WeekGlassSignedApk {
+function New-WeekGlacierSignedApk {
     param(
         [string]$SourceApk,
         [string]$OutputApk,
@@ -130,25 +147,27 @@ function New-WeekGlassSignedApk {
         $ErrorActionPreference = $savedPreference
     }
     if ($sourceVerified) { throw 'Expected an unsigned Flutter release APK. No output was signed.' }
-    $tempApk = Join-Path (Split-Path $OutputApk) ".weekglass-android-$([guid]::NewGuid()).apk"
+    $tempApk = Join-Path (Split-Path $OutputApk) ".weekglacier-android-$([guid]::NewGuid()).apk"
+    $legacyAlias = if ($SigningFiles.legacyAlias) { $SigningFiles.legacyAlias } else { 'weekglacier' }
     $options = @(
         'sign', '--out', $tempApk, '--debuggable-apk-permitted', 'false',
         '--v4-signing-enabled', 'false', '--lib-page-alignment', '16384',
-        '--ks', $SigningFiles.legacyStore, '--ks-type', 'PKCS12', '--ks-key-alias', 'weekglass',
+        '--ks', $SigningFiles.legacyStore, '--ks-type', 'PKCS12', '--ks-key-alias', $legacyAlias,
         '--ks-pass', "file:$($SigningFiles.legacyPassword)"
     )
     if ($SigningMode -eq 'Production') {
-        $policy = Get-WeekGlassAndroidSigningPolicy
+        $policy = Get-WeekGlacierAndroidSigningPolicy
+        $productionAlias = if ($SigningFiles.productionAlias) { $SigningFiles.productionAlias } else { 'weekglacier' }
         $options += @(
-            '--next-signer', '--ks', $SigningFiles.productionStore, '--ks-type', 'PKCS12', '--ks-key-alias', 'weekglass',
+            '--next-signer', '--ks', $SigningFiles.productionStore, '--ks-type', 'PKCS12', '--ks-key-alias', $productionAlias,
             '--ks-pass', "file:$($SigningFiles.productionPassword)", '--lineage', $SigningFiles.lineage,
             '--rotation-min-sdk-version', $policy.rotationMinimumSdk
         )
     }
     try {
-        $null = Invoke-WeekGlassAndroidSigningTool $signer ($options + @($SourceApk))
-        $verified = Assert-WeekGlassApkSigning $signer $tempApk $SigningMode
-        $null = Invoke-WeekGlassAndroidSigningTool $aligner @('-c', '-P', '16', '4', $tempApk)
+        $null = Invoke-WeekGlacierAndroidSigningTool $signer ($options + @($SourceApk))
+        $verified = Assert-WeekGlacierApkSigning $signer $tempApk $SigningMode
+        $null = Invoke-WeekGlacierAndroidSigningTool $aligner @('-c', '-P', '16', '4', $tempApk)
         [IO.File]::Move($tempApk, $OutputApk) # Refuse to overwrite an existing release.
         return $verified
     } finally {

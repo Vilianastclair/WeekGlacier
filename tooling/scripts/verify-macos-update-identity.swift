@@ -21,7 +21,7 @@ func describe(_ status: OSStatus) -> String {
 
 let args = CommandLine.arguments
 guard args.count == 3, let identifier = Bundle.main.bundleIdentifier,
-      identifier == args[2], identifier.hasPrefix("com.viliana.weekglass.identity-test."),
+      identifier == args[2], identifier.hasPrefix("com.viliana.weekglacier.identity-test."),
       Bundle.main.infoDictionary?["CFBundleVersion"] as? String == build else {
   report("Unexpected test bundle identity or version")
   exit(2)

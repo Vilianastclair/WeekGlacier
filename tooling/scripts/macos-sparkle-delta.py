@@ -2,12 +2,12 @@
 """Produce one signed-bundle Sparkle delta from the preceding public Mac release."""
 import argparse, contextlib, hashlib, json, os, plistlib, re, subprocess, tempfile
 from pathlib import Path
-REPO='Vilianastclair/WeekGlass'
+REPO='Vilianastclair/WeekGlacier'
 RELEASE='https://github.com/'+REPO+'/releases/download/'
 SPARKLE='https://github.com/sparkle-project/Sparkle/releases/download/2.10.1/Sparkle-2.10.1.tar.xz'
 SPARKLE_SHA='1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27'
 LEAF='942A2793EB98F519A4D23E5626C96D2EED0FA03C'
-APP_ID='com.viliana.weekglass'
+APP_ID='com.viliana.weekglacier'
 def require(test,message):
     if not test: raise ValueError(message)
 def version(s):
@@ -28,8 +28,8 @@ def old_release(arch,target):
             tag=r['tag_name']
             if r['draft'] or r['prerelease'] or not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+',tag) or version(tag[1:])>=version(target):continue
             assets={a['name']:a for a in r['assets']}
-            if all(f'WeekGlass-macOS-{a}-{tag[1:]}.dmg' in assets for a in ('arm64','x64')):
-                prev=tag[1:];n=f'WeekGlass-macOS-{arch}-{prev}.dmg';m=assets[n]
+            if all(f'WeekGlacier-macOS-{a}-{tag[1:]}.dmg' in assets for a in ('arm64','x64')):
+                prev=tag[1:];n=f'WeekGlacier-macOS-{arch}-{prev}.dmg';m=assets[n]
                 require(m['state']=='uploaded' and m['browser_download_url']==RELEASE+tag+'/'+n and re.fullmatch('sha256:[a-f0-9]{64}',m['digest']),'Invalid previous disk image asset')
                 releases.append((version(prev),prev,n,m))
     return max(releases,key=lambda r:r[0]) if releases else None
@@ -37,12 +37,12 @@ def old_release(arch,target):
 def mounted(dmg,folder):
     folder.mkdir()
     run('hdiutil','attach','-readonly','-nobrowse','-mountpoint',folder,dmg)
-    try: yield folder/'WeekGlass.app'
+    try: yield folder/'WeekGlacier.app'
     finally:run('hdiutil','detach',folder)
 def inspect(app,arch):
     run('codesign','--verify','--strict','--deep','-R',f'=identifier "{APP_ID}" and certificate leaf = H"{LEAF}"',app)
     p=plistlib.loads((app/'Contents/Info.plist').read_bytes())
-    require(p['CFBundleIdentifier']==APP_ID and p['SUFeedURL']==f'https://cloud.viliana.cn/updates/macos/{arch}/appcast.xml','Unexpected bundle or architecture feed')
+    require(p['CFBundleIdentifier']==APP_ID and p['SUFeedURL']==f'https://cloud.viliana.cn/updates/weekglacier/macos/{arch}/appcast.xml','Unexpected bundle or architecture feed')
     require(subprocess.check_output(['lipo','-archs',str(app/'Contents/MacOS'/p['CFBundleExecutable'])],text=True).strip()=={'arm64':'arm64','x64':'x86_64'}[arch],'Wrong host architecture')
     return p
 def cdhash(app):
@@ -51,14 +51,14 @@ def cdhash(app):
 def make(arch,new,version_name,build,out,keep_old=None):
     version(version_name);require(arch in ('arm64','x64') and build>0 and new.is_file(),'Invalid target disk image')
     out.mkdir(parents=True,exist_ok=True)
-    receipt=out/f'WeekGlass-macOS-{arch}-{version_name}-delta.json'
+    receipt=out/f'WeekGlacier-macOS-{arch}-{version_name}-delta.json'
     row=dict(schema=1,arch=arch,source=None,target={'version':version_name,'build':build,'asset':asset(new)},tool='Sparkle 2.10.1 BinaryDelta',format=4)
     prev=old_release(arch,version_name)
     if not prev:
         row['status']='first-release'
     else:
         _,old_version,name,metadata=prev
-        with tempfile.TemporaryDirectory(prefix='weekglass-delta-',dir=os.getenv('RUNNER_TEMP')) as td:
+        with tempfile.TemporaryDirectory(prefix='weekglacier-delta-',dir=os.getenv('RUNNER_TEMP')) as td:
             tmp=Path(td);old=tmp/name;get(metadata['browser_download_url'],old)
             src=asset(old);require((src['digest'],src['bytes'])==(metadata['digest'],metadata['size']),'Previous public disk image failed integrity check')
             archive=tmp/'Sparkle.tar.xz';get(SPARKLE,archive)
@@ -68,10 +68,10 @@ def make(arch,new,version_name,build,out,keep_old=None):
             with mounted(old,tmp/'source') as a, mounted(new,tmp/'target') as b:
                 oldp=inspect(a,arch);newp=inspect(b,arch);prevbuild=int(oldp['CFBundleVersion'])
                 require(oldp['CFBundleShortVersionString']==old_version and newp['CFBundleShortVersionString']==version_name and int(newp['CFBundleVersion'])==build and 0<prevbuild<build and oldp['SUPublicEDKey']==newp['SUPublicEDKey'],'Incompatible source and target')
-                patch=out/f'WeekGlass-macOS-{arch}-{prevbuild}-to-{build}.delta'
+                patch=out/f'WeekGlacier-macOS-{arch}-{prevbuild}-to-{build}.delta'
                 require(not patch.exists(),'A delta with this name already exists')
                 run(binary,'create','--version=4',a,b,patch)
-                reconstructed=tmp/'reconstructed'/'WeekGlass.app';reconstructed.parent.mkdir()
+                reconstructed=tmp/'reconstructed'/'WeekGlacier.app';reconstructed.parent.mkdir()
                 run(binary,'apply',a,reconstructed,patch)
                 inspect(reconstructed,arch)
                 require(cdhash(reconstructed)==cdhash(b),'Reconstructed app signature differs from the target')

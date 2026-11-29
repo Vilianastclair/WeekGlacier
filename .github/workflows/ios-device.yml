@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   package:
-    if: github.repository == 'Vilianastclair/WeekGlass' && github.event.repository.private == false
+    if: github.repository == 'Vilianastclair/WeekGlacier' && github.event.repository.private == false
     runs-on: macos-15
     timeout-minutes: 35
     env:
@@ -41,7 +41,7 @@ jobs:
       - name: Collect the device package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: WeekGlass iOS device package
+          name: WeekGlacier iOS device package
           path: apps/client/build/ios/device-package/
           retention-days: 7
           compression-level: 0

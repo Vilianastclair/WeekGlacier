@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "brand_identity.h"
 #include "GlintPS.h"
 #include "GlintVS.h"
 #include "SheetPS.h"
@@ -29,7 +30,7 @@ void VortexProbePixels(ID3D11Device*, ID3D11DeviceContext*, IDXGISwapChain1*, RE
 #endif
 
 namespace {
-constexpr auto kWindowClass = L"WeekGlassVortexSurface";
+constexpr auto kWindowClass = brand::kVortexWindowClass;
 constexpr int kCols = 96, kRows = 64;
 constexpr UINT kIndexCount = kCols * kRows * 6;
 

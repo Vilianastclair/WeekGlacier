@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:weekglass_design_system/weekglass_design_system.dart';
 
+import '../../app/app_identity.dart';
 import '../../app/windows_vortex.dart';
 
 import '../cloud/cloud_service_button.dart';
@@ -78,9 +79,9 @@ class PlannerScreen extends StatelessWidget {
                                 children: [
                                   const SizedBox(height: 10),
                                   Tooltip(
-                                    message: 'WeekGlass 周计划',
+                                    message: AppBrand.plannerTitle,
                                     child: Image.asset(
-                                      'assets/brand/mark.png',
+                                      AppBrand.markAsset(controller.skin.id),
                                       width: 28,
                                       height: 28,
                                     ),

@@ -40,10 +40,10 @@ void main() {
               expect(p.dirname(stage.path), installation.parent.path);
               expect(
                 p.basename(stage.path),
-                '.weekglass-stage-${p.basename(job.parent.path)}',
+                '.weekglacier-stage-${p.basename(job.parent.path)}',
               );
               expect(
-                await File(p.join(stage.path, 'weekglass.exe')).readAsBytes(),
+                await File(p.join(stage.path, 'weekglacier.exe')).readAsBytes(),
                 feed.executable,
               );
               if (failHealth) {
@@ -69,8 +69,8 @@ void main() {
     );
     root = await Directory(p.join(sandbox.path, 'updates')).create();
     installation = await Directory(p.join(sandbox.path, 'install')).create();
-    await File(p.join(installation.path, 'weekglass.exe')).writeAsBytes([8]);
-    await File(p.join(installation.path, 'weekglass_updater.exe'))
+    await File(p.join(installation.path, 'weekglacier.exe')).writeAsBytes([8]);
+    await File(p.join(installation.path, 'weekglacier_updater.exe'))
         .writeAsBytes(feed.helper);
     requests = [];
     sequence = [];
@@ -237,7 +237,7 @@ void main() {
     () async {
       const secure = FlutterSecureStorage();
       await secure.write(
-        key: 'weekglass_skipped_update_android-arm64',
+        key: 'weekglacier_skipped_update_android-arm64',
         value: '${feed.build}',
       );
       final first = client();

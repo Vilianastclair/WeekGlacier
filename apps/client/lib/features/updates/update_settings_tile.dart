@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../app/app_identity.dart';
 import 'startup_update_prompt.dart';
 import 'update_service.dart';
 
@@ -124,9 +125,7 @@ class UpdateSettingsTile extends StatelessWidget {
               onPressed: () async {
                 try {
                   if (await launchUrl(
-                    Uri.parse(
-                      'https://cloud.viliana.cn/download/WeekGlass-Android-arm64.apk',
-                    ),
+                    Uri.parse(AppBrand.androidFallbackDownloadUrl),
                     mode: LaunchMode.externalApplication,
                   )) {
                     return;
