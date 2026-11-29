@@ -21,7 +21,9 @@ PRODUCT_NAME = "WeekGlacier"
 PRODUCT_SLUG = "weekglacier"
 
 GITHUB_REPO = env("WEEKGLACIER_GITHUB_REPO", "WEEKGLASS_GITHUB_REPO", "Vilianastclair/WeekGlacier")
-CNB_REPO = env("WEEKGLACIER_CNB_REPO", "WEEKGLASS_CNB_REPO", "viliana-weekglacier/downloads")
+# CNB enforces a 1 root-org/year quota (next slot: 2027-01-01); keep existing
+# viliana-weekglass/downloads behind cloud.viliana.cn/download/* until then.
+CNB_REPO = env("WEEKGLACIER_CNB_REPO", "WEEKGLASS_CNB_REPO", "viliana-weekglass/downloads")
 MACOS_VALIDATION_REPO = env(
     "WEEKGLACIER_MACOS_VALIDATION_REPO",
     "WEEKGLASS_MACOS_VALIDATION_REPO",

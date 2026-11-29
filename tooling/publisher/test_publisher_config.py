@@ -20,7 +20,7 @@ class PublisherConfigTests(unittest.TestCase):
             self.assertEqual(reloaded.PRODUCT_NAME, "WeekGlacier")
             self.assertEqual(reloaded.PRODUCT_SLUG, "weekglacier")
             self.assertEqual(reloaded.GITHUB_REPO, "Vilianastclair/WeekGlacier")
-            self.assertEqual(reloaded.CNB_REPO, "viliana-weekglacier/downloads")
+            self.assertEqual(reloaded.CNB_REPO, "viliana-weekglass/downloads")
             self.assertEqual(reloaded.PUBLIC_ORIGIN, "https://cloud.viliana.cn")
             self.assertEqual(reloaded.UPDATES_PREFIX, "/updates/weekglacier/v1")
             self.assertEqual(reloaded.MACOS_UPDATES_PREFIX, "/updates/weekglacier/macos")
