@@ -1,5 +1,8 @@
 #include "desktop_integration.h"
 
+#include <propkey.h>
+#include <propsys.h>
+#include <propvarutil.h>
 #include <shlobj.h>
 #include <shobjidl.h>
 #include <wrl/client.h>
@@ -105,40 +108,115 @@ std::wstring KnownFolderShortcut(REFKNOWNFOLDERID folder_id) {
   return path;
 }
 
-void UpdateShortcutIcon(const std::wstring& lnk_path,
+std::wstring TaskbarPinnedShortcut() {
+  PWSTR folder = nullptr;
+  if (FAILED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &folder)) || !folder) {
+    return {};
+  }
+  std::wstring path(folder);
+  CoTaskMemFree(folder);
+  if (!path.empty() && path.back() != L'\\') path.push_back(L'\\');
+  path.append(L"Microsoft\\Internet Explorer\\Quick Launch\\User Pinned\\TaskBar\\");
+  path.append(brand::kShortcutName);
+  return path;
+}
+
+bool UpdateShortcutIcon(const std::wstring& lnk_path,
                         const std::wstring& exe_path,
                         int icon_index) {
-  if (lnk_path.empty() || exe_path.empty()) return;
+  if (lnk_path.empty() || exe_path.empty()) return false;
   const DWORD attrs = GetFileAttributesW(lnk_path.c_str());
   if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0) {
-    return;
+    return false;
   }
   Microsoft::WRL::ComPtr<IShellLinkW> link;
   if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER,
                               IID_PPV_ARGS(&link)))) {
-    return;
+    return false;
   }
   Microsoft::WRL::ComPtr<IPersistFile> file;
-  if (FAILED(link.As(&file))) return;
-  if (FAILED(file->Load(lnk_path.c_str(), STGM_READWRITE))) return;
+  if (FAILED(link.As(&file))) return false;
+  if (FAILED(file->Load(lnk_path.c_str(), STGM_READWRITE))) return false;
 
   wchar_t target[4096]{};
   if (link->GetPath(target, static_cast<int>(std::size(target)), nullptr, 0) != S_OK) {
-    return;
+    return false;
   }
-  if (!SamePath(target, exe_path)) return;
+  if (!SamePath(target, exe_path)) return false;
 
   wchar_t current_icon[4096]{};
   int current_index = -1;
   if (SUCCEEDED(link->GetIconLocation(
           current_icon, static_cast<int>(std::size(current_icon)), &current_index)) &&
       current_index == icon_index && SamePath(current_icon, exe_path)) {
-    return;
+    return false;
   }
 
-  if (FAILED(link->SetIconLocation(exe_path.c_str(), icon_index))) return;
-  if (FAILED(file->Save(lnk_path.c_str(), TRUE))) return;
+  if (FAILED(link->SetIconLocation(exe_path.c_str(), icon_index))) return false;
+  if (FAILED(file->Save(lnk_path.c_str(), TRUE))) return false;
   SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, lnk_path.c_str(), nullptr);
+  return true;
+}
+
+void UpdateWindowRelaunchProperties(HWND window,
+                                    const std::wstring& exe_path,
+                                    int icon_index) {
+  if (!window || !IsWindow(window) || exe_path.empty()) return;
+  Microsoft::WRL::ComPtr<IPropertyStore> store;
+  if (FAILED(SHGetPropertyStoreForWindow(window, IID_PPV_ARGS(&store))) || !store) {
+    return;
+  }
+  auto set_string = [&](REFPROPERTYKEY key, const std::wstring& value) {
+    PROPVARIANT pv{};
+    if (SUCCEEDED(InitPropVariantFromString(value.c_str(), &pv))) {
+      store->SetValue(key, pv);
+      PropVariantClear(&pv);
+    }
+  };
+  const std::wstring icon_resource = exe_path + L"," + std::to_wstring(icon_index);
+  const std::wstring command = L"\"" + exe_path + L"\"";
+  set_string(PKEY_AppUserModel_RelaunchIconResource, icon_resource);
+  set_string(PKEY_AppUserModel_RelaunchDisplayNameResource, brand::kProductName);
+  set_string(PKEY_AppUserModel_RelaunchCommand, command);
+  store->Commit();
+}
+
+void RefreshTaskbarTabIcon(HWND window) {
+  if (!window || !IsWindow(window) || !IsWindowVisible(window)) return;
+  Microsoft::WRL::ComPtr<ITaskbarList> taskbar;
+  if (FAILED(CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER,
+                              IID_PPV_ARGS(&taskbar))) || !taskbar) {
+    return;
+  }
+  if (FAILED(taskbar->HrInit())) return;
+  const bool active = GetForegroundWindow() == window;
+  taskbar->DeleteTab(window);
+  taskbar->AddTab(window);
+  if (active) {
+    taskbar->ActivateTab(window);
+  }
+}
+
+int ScaledMetric(int metric, UINT dpi) {
+  using GetSystemMetricsForDpiFn = int(WINAPI*)(int, UINT);
+  static const auto fn = reinterpret_cast<GetSystemMetricsForDpiFn>(
+      GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetSystemMetricsForDpi"));
+  if (fn && dpi >= 96) {
+    const int value = fn(metric, dpi);
+    if (value > 0) return value;
+  }
+  return GetSystemMetrics(metric);
+}
+
+UINT WindowDpi(HWND window) {
+  using GetDpiForWindowFn = UINT(WINAPI*)(HWND);
+  static const auto fn = reinterpret_cast<GetDpiForWindowFn>(
+      GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetDpiForWindow"));
+  if (fn && window) {
+    const UINT dpi = fn(window);
+    if (dpi >= 96) return dpi;
+  }
+  return 96;
 }
 }  // namespace
 
@@ -208,8 +286,11 @@ DesktopIntegration::~DesktopIntegration() {
   tray_.uFlags = NIF_GUID;
   if (added_) Shell_NotifyIconW(NIM_DELETE, &tray_);
   if (window_ && IsWindow(window_)) {
+    SetClassLongPtrW(window_, GCLP_HICON, 0);
+    SetClassLongPtrW(window_, GCLP_HICONSM, 0);
     SendMessageW(window_, WM_SETICON, ICON_BIG, 0);
     SendMessageW(window_, WM_SETICON, ICON_SMALL, 0);
+    SendMessageW(window_, WM_SETICON, ICON_SMALL2, 0);
   }
   if (big_icon_) DestroyIcon(big_icon_);
   if (icon_) DestroyIcon(icon_);
@@ -242,25 +323,38 @@ bool DesktopIntegration::SetSkinIcon(const std::string& skin) {
   const auto spec = LookupSkinIcon(skin);
   if (!spec) return false;
   const HINSTANCE module = GetModuleHandleW(nullptr);
+  const UINT dpi = WindowDpi(window_);
+  const int big_cx = std::max(ScaledMetric(SM_CXICON, dpi), 48);
+  const int big_cy = std::max(ScaledMetric(SM_CYICON, dpi), 48);
+  const int small_cx = ScaledMetric(SM_CXSMICON, dpi);
+  const int small_cy = ScaledMetric(SM_CYSMICON, dpi);
   HICON new_big = static_cast<HICON>(LoadImageW(
       module, MAKEINTRESOURCEW(spec->resource_id), IMAGE_ICON,
-      GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR));
+      big_cx, big_cy, LR_DEFAULTCOLOR));
   HICON new_small = static_cast<HICON>(LoadImageW(
       module, MAKEINTRESOURCEW(spec->resource_id), IMAGE_ICON,
-      GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR));
+      small_cx, small_cy, LR_DEFAULTCOLOR));
   if (!new_big || !new_small) {
     if (new_big) DestroyIcon(new_big);
     if (new_small) DestroyIcon(new_small);
     return false;
   }
 
+  const bool skin_changed = current_skin_ != skin;
+  current_skin_ = skin;
+
   HICON old_big = big_icon_;
   HICON old_small = icon_;
   big_icon_ = new_big;
   icon_ = new_small;
 
+  SetClassLongPtrW(window_, GCLP_HICON, reinterpret_cast<LONG_PTR>(big_icon_));
+  SetClassLongPtrW(window_, GCLP_HICONSM, reinterpret_cast<LONG_PTR>(icon_));
   SendMessageW(window_, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(big_icon_));
   SendMessageW(window_, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(icon_));
+  SendMessageW(window_, WM_SETICON, ICON_SMALL2, reinterpret_cast<LPARAM>(icon_));
+  SetWindowPos(window_, nullptr, 0, 0, 0, 0,
+               SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 
   tray_.hIcon = icon_;
   if (added_) {
@@ -269,14 +363,24 @@ bool DesktopIntegration::SetSkinIcon(const std::string& skin) {
     Shell_NotifyIconW(NIM_MODIFY, &update);
   }
 
-  if (old_big) DestroyIcon(old_big);
-  if (old_small) DestroyIcon(old_small);
-
   const std::wstring exe_path = GetExecutablePath();
   if (!exe_path.empty()) {
-    UpdateShortcutIcon(KnownFolderShortcut(FOLDERID_Programs), exe_path, spec->icon_index);
-    UpdateShortcutIcon(KnownFolderShortcut(FOLDERID_Desktop), exe_path, spec->icon_index);
+    UpdateWindowRelaunchProperties(window_, exe_path, spec->icon_index);
+    bool updated_lnk = false;
+    updated_lnk |= UpdateShortcutIcon(KnownFolderShortcut(FOLDERID_Programs), exe_path, spec->icon_index);
+    updated_lnk |= UpdateShortcutIcon(KnownFolderShortcut(FOLDERID_Desktop), exe_path, spec->icon_index);
+    updated_lnk |= UpdateShortcutIcon(TaskbarPinnedShortcut(), exe_path, spec->icon_index);
+    if (updated_lnk) {
+      SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
+    }
   }
+
+  if (skin_changed) {
+    RefreshTaskbarTabIcon(window_);
+  }
+
+  if (old_big) DestroyIcon(old_big);
+  if (old_small) DestroyIcon(old_small);
   return true;
 }
 

@@ -30,6 +30,7 @@ class DesktopIntegration {
   NOTIFYICONDATAW tray_{};
   bool added_ = false;
   UINT taskbar_created_;
+  std::string current_skin_;
   std::string notification_event_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> app_icon_channel_;
