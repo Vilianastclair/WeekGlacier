@@ -176,7 +176,7 @@ void UpdateWindowRelaunchProperties(HWND window,
   const std::wstring icon_resource = exe_path + L"," + std::to_wstring(icon_index);
   const std::wstring command = L"\"" + exe_path + L"\"";
   set_string(PKEY_AppUserModel_RelaunchIconResource, icon_resource);
-  set_string(PKEY_AppUserModel_RelaunchDisplayNameResource, brand::kProductName);
+  set_string(PKEY_AppUserModel_RelaunchDisplayNameResource, brand::kAppName);
   set_string(PKEY_AppUserModel_RelaunchCommand, command);
   store->Commit();
 }
