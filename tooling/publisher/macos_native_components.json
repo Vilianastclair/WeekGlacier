@@ -1,36 +1,36 @@
 {
   "arm64": {
-    "repo": "Vilianastclair/WeekGlass-macOS-validation",
-    "run": 45790371273,
-    "commit": "524b14a3d513ca8b20e2e1e30a60c66ebbfaf046",
-    "artifact": 15102093252,
+    "repo": "Vilianastclair/WeekGlacier-macOS-validation",
+    "run": 46218946495,
+    "commit": "c11f0d4fe593fe5788143920bdde404252cdc21f",
+    "artifact": 15292208860,
     "key": "xpc-arm64",
-    "identifier": "com.viliana.weekglass.account",
+    "identifier": "com.viliana.weekglacier.account",
     "signer": "942a2793eb98f519a4d23e5626c96d2eed0fa03c",
     "cdhashes": [
-      "1b8eaf3089941ef28940612c48886e3ede7c7b3e"
+      "62be6f61cbdfeb27ed445d584740f22571b236cb"
     ],
-    "tag": "native-signed-45790371273",
+    "tag": "native-signed-46218946495",
     "signed_files": {
-      "xpc-arm64.macho": "sha256:2153e034de3e01c48abc0dbd029aa33fc43762e456c4e873812c4e224ae2095e",
-      "xpc-arm64.tar.gz": "sha256:be4d250afb91ef9dac8f619fd378a2a9c3bf49ccdf59949bca6bfcb55ad51eb1"
+      "xpc-arm64.macho": "sha256:fb67bca7ddcc629f3d2e2173ba07dc82004883809bafafbdb3ab506c7f165d52",
+      "xpc-arm64.tar.gz": "sha256:1dc7d3b72def06fda3e7a255e421f07ce19ad29e78226268c8899965f304cd8f"
     }
   },
   "x64": {
-    "repo": "Vilianastclair/WeekGlass-macOS-validation",
-    "run": 45790371273,
-    "commit": "524b14a3d513ca8b20e2e1e30a60c66ebbfaf046",
-    "artifact": 15102308579,
+    "repo": "Vilianastclair/WeekGlacier-macOS-validation",
+    "run": 46218946495,
+    "commit": "c11f0d4fe593fe5788143920bdde404252cdc21f",
+    "artifact": 15292539571,
     "key": "xpc-x64",
-    "identifier": "com.viliana.weekglass.account",
+    "identifier": "com.viliana.weekglacier.account",
     "signer": "942a2793eb98f519a4d23e5626c96d2eed0fa03c",
     "cdhashes": [
-      "913fd261b8f99f36ec69b84789addbb9cbe7ee00"
+      "f8136a1d9f030ba23e016bfa99325206e73f671e"
     ],
-    "tag": "native-signed-45790371273",
+    "tag": "native-signed-46218946495",
     "signed_files": {
-      "xpc-x64.macho": "sha256:09e9f85341f376dbb026435c3b546a70f4c969235ed2d43b046347323c05e3e5",
-      "xpc-x64.tar.gz": "sha256:a0b5c19b1209e8807a3ab7740a92a89e376c64d59b3bc602237f70589a8c703b"
+      "xpc-x64.macho": "sha256:f858496dff1a621145b02ffd690efc38a1e02de2914874e80680f67800bf6682",
+      "xpc-x64.tar.gz": "sha256:3e9d262f03ab7b2e14ca964ab1cdc6cf3ab83d3eb802c5ec00bc69e4d2a7f39d"
     }
   }
 }
