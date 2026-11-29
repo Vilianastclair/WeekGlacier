@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:weekglass_design_system/weekglass_design_system.dart';
 
@@ -13,6 +14,7 @@ import 'app/app_icon_sync.dart';
 import 'app/app_identity.dart';
 import 'app/app_services.dart';
 import 'app/event_reminders.dart';
+import 'app/windows_data_migration.dart';
 import 'app/windows_vortex.dart';
 import 'app/windows_window_motion.dart';
 import 'features/planner/planner_controller.dart';
@@ -52,6 +54,10 @@ Future<void> runWeekGlass(
   await LiquidGlass.load();
 
   if (Platform.isWindows) {
+    // Migrate legacy WeekGlass support files BEFORE any SharedPreferences read.
+    await WindowsDataMigration.migrateIfNeeded(
+      targetSupportDir: await getApplicationSupportDirectory(),
+    );
     await windowManager.ensureInitialized();
     WindowsVortex.instance.attach();
     await WindowsWindowMotion.instance.initialize();

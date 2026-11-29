@@ -89,6 +89,58 @@ void main() {
         );
       },
     );
+
+    test(
+      'backfills missing legacy preferences without overwriting newer WeekGlacier settings',
+      () async {
+        final root = await Directory.systemTemp.createTemp('wgl-pref-merge-');
+        addTearDown(() => root.deleteSync(recursive: true));
+
+        final legacy = Directory(p.join(root.path, 'WeekGlass'))..createSync();
+        final target = Directory(p.join(root.path, 'WeekGlacier'))
+          ..createSync();
+        File(p.join(legacy.path, 'shared_preferences.json')).writeAsStringSync(
+          jsonEncode({
+            'windows_window_motion_v1': 'liquidGlass',
+            'sleep_schedule': '{"start":1380,"end":420}',
+            'whu_teaching_terms': '[{"name":"2026秋"}]',
+            'flutter.weekglass.migration_notice_seen_v1': true,
+          }),
+        );
+        // Simulate early 1.0.0 where marker & partial prefs already existed.
+        File(p.join(target.path, '.migrated-from-weekglass'))
+            .writeAsStringSync('migrated_at=2026-11-29T00:00:00Z\n');
+        File(p.join(target.path, 'shared_preferences.json')).writeAsStringSync(
+          jsonEncode({'windows_window_motion_v1': 'gentle'}),
+        );
+
+        final merged = await WindowsDataMigration.migrateIfNeeded(
+          targetSupportDir: target,
+          legacySupportDir: legacy,
+        );
+        expect(merged, isTrue);
+        final prefs = jsonDecode(
+          File(p.join(target.path, 'shared_preferences.json'))
+              .readAsStringSync(),
+        ) as Map<String, dynamic>;
+        expect(prefs['windows_window_motion_v1'], 'gentle');
+        expect(prefs['sleep_schedule'], '{"start":1380,"end":420}');
+        expect(prefs['whu_teaching_terms'], '[{"name":"2026秋"}]');
+        expect(
+          prefs.containsKey('flutter.weekglass.migration_notice_seen_v1'),
+          isFalse,
+        );
+
+        // Subsequent launch is a strict no-op.
+        expect(
+          await WindowsDataMigration.migrateIfNeeded(
+            targetSupportDir: target,
+            legacySupportDir: legacy,
+          ),
+          isFalse,
+        );
+      },
+    );
   });
 
   group('AppIconSync', () {

@@ -389,6 +389,7 @@ namespace WeekGlacierSetup
 
             RemoveLegacyShortcut(paths.LegacyStartShortcut, verifiedLegacyRuntime);
             RemoveLegacyShortcut(paths.LegacyDesktopShortcut, verifiedLegacyRuntime);
+            SHChangeNotify(0x08000000, 0x0000, IntPtr.Zero, IntPtr.Zero);
 
             if (verifiedLegacyRuntime != null)
             {
@@ -441,6 +442,9 @@ namespace WeekGlacierSetup
             catch (UnauthorizedAccessException error) { Trace.TraceWarning(error.Message); }
             catch (COMException error) { Trace.TraceWarning(error.Message); }
         }
+
+        [DllImport("shell32.dll")]
+        private static extern void SHChangeNotify(int wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
 
         private static void Transact(Action<Stack<Action>> change)
         {
