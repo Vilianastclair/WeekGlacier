@@ -1,7 +1,7 @@
 name: weekglass
 description: A calm, local-first weekly time planner.
 publish_to: none
-version: 1.0.0+68
+version: 1.0.1+69
 
 environment:
   sdk: ^3.13.7
