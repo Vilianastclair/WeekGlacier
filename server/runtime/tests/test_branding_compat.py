@@ -367,7 +367,7 @@ def test_rendered_server_and_public_site_branding_and_style_rules():
 
     public_dir = Path(__file__).resolve().parents[3] / 'infra' / 'weekglass' / 'public-site'
     for name in ('index.html', 'macos-download.html', 'ios-download.html', 'pricing.html',
-                 'privacy.html', 'terms.html', 'support.html'):
+                 'privacy.html', 'terms.html', 'support.html', 'upgrade.html'):
         html = (public_dir / name).read_text(encoding='utf-8')
         assert 'WeekGlacier' in html, name
         assert 'weekglacier-mark.png' in html, name
