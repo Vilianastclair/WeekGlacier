@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:weekglass/app/app_identity.dart';
 import 'package:weekglass/features/updates/update_protocol.dart';
 
 void main() {
@@ -46,34 +48,83 @@ void main() {
     );
   });
   test(
-    'pinned real channel accepted, tampering and rollback rejected',
+    'legacy WeekGlass signed channel is rejected for WeekGlacier isolation',
     () async {
-      final data = File('${fixture.path}/channel.json').readAsBytesSync();
-      final outer = jsonDecode(utf8.decode(data)) as Map<String, dynamic>;
+      final legacyData = File('${fixture.path}/channel.json').readAsBytesSync();
+      final outer = jsonDecode(utf8.decode(legacyData)) as Map<String, dynamic>;
       final payload = jsonDecode(
         utf8.decode(base64Decode(outer['signed'] as String)),
       ) as Map<String, dynamic>;
       final time = DateTime.parse(payload['generated_at'] as String)
           .add(const Duration(minutes: 1));
+      await expectLater(
+        verifyUpdateEnvelope(legacyData, channel: true, floor: 16, clock: time),
+        throwsFormatException,
+      );
+    },
+  );
+  test(
+    'signed WeekGlacier channel accepted, tampering and rollback rejected',
+    () async {
+      final keyPair = await Ed25519().newKeyPair();
+      final publicKey = await keyPair.extractPublicKey();
+      final publicKeyB64 = base64Encode(publicKey.bytes);
+      final generated = DateTime.utc(2026, 11, 29, 0, 0, 0);
+      final time = generated.add(const Duration(minutes: 1));
+      final manifestHash = sha256(utf8.encode('manifest-body'));
+      final payload = <String, dynamic>{
+        'schema': 1,
+        'kind': AppIdentity.updateChannelKind,
+        'product': AppIdentity.updateProduct,
+        'platform': 'windows-x64',
+        'channel': 'stable',
+        'version': '1.0.0',
+        'build': 68,
+        'generated_at': generated.toIso8601String(),
+        'expires_at': generated.add(const Duration(days: 7)).toIso8601String(),
+        'manifest': {
+          'path': 'manifests/windows-x64/stable/68/$manifestHash.json',
+          'sha256': manifestHash,
+          'size': 256,
+        },
+      };
+      final raw = utf8.encode(jsonEncode(payload));
+      final sig = await Ed25519().sign(raw, keyPair: keyPair);
+      final outer = <String, dynamic>{
+        'format': 1,
+        'key_id': sha256(publicKey.bytes),
+        'signed': base64Encode(raw),
+        'signature': base64Encode(sig.bytes),
+      };
+      final data = utf8.encode(jsonEncode(outer));
+
       expect(
         (await verifyUpdateEnvelope(
           data,
           channel: true,
-          floor: 16,
+          floor: 68,
           clock: time,
+          publicKeyOverride: publicKeyB64,
         ))['build'],
-        16,
+        68,
       );
       await expectLater(
-        verifyUpdateEnvelope(data, channel: true, floor: 17, clock: time),
+        verifyUpdateEnvelope(
+          data,
+          channel: true,
+          floor: 69,
+          clock: time,
+          publicKeyOverride: publicKeyB64,
+        ),
         throwsFormatException,
       );
       await expectLater(
         verifyUpdateEnvelope(
           data,
           channel: true,
-          floor: 16,
+          floor: 68,
           clock: time.add(const Duration(days: 8)),
+          publicKeyOverride: publicKeyB64,
         ),
         throwsFormatException,
       );
@@ -84,8 +135,9 @@ void main() {
         verifyUpdateEnvelope(
           utf8.encode(jsonEncode(outer)),
           channel: true,
-          floor: 16,
+          floor: 68,
           clock: time,
+          publicKeyOverride: publicKeyB64,
         ),
         throwsFormatException,
       );

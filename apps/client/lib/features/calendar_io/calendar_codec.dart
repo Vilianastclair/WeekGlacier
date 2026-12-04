@@ -6,6 +6,8 @@ import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:weekglass_domain/weekglass_domain.dart';
 
+import '../../app/app_identity.dart';
+
 enum CalendarFileFormat { ics, json, csv }
 
 class CalendarImportResult {
@@ -323,12 +325,19 @@ class CalendarCodec {
   }
 
   List<Map<String, dynamic>> _jsonRows(String text) {
-    final value = jsonDecode(text);
-    final cloud = value is Map && value['format'] == 'weekglass-json-v1';
+    final Object? value;
+    try {
+      value = jsonDecode(text);
+    } on FormatException {
+      throw const FormatException('JSON 格式无效。');
+    }
+    final cloud =
+        value is Map &&
+        AppIdentity.acceptedCloudJsonFormats.contains(value['format']);
     final native =
         cloud ||
         (value is Map &&
-            value['format'] == 'weekglass-calendar' &&
+            AppIdentity.acceptedLocalJsonFormats.contains(value['format']) &&
             value['version'] == 1);
     final list = cloud && value['records'] is List
         ? (value['records'] as List)
@@ -344,7 +353,7 @@ class CalendarCodec {
         ? value
         : (value is Map ? value['events'] : null);
     if (list is! List) {
-      throw const FormatException('JSON 应为日程数组或 WeekGlass 导出文件。');
+      throw const FormatException('JSON 应为日程数组或 ${AppBrand.name} 导出文件。');
     }
     return list
         .map(
@@ -696,38 +705,42 @@ class CalendarCodec {
   }) {
     String value(String key) =>
         record.prop(key)?.value ?? fallbackRecord?.value(key) ?? '';
+    String firstValue(Iterable<String> keys) {
+      for (final key in keys) {
+        final v = value(key);
+        if (v.isNotEmpty) return v;
+      }
+      return '';
+    }
+
     final description = _unescape(value('DESCRIPTION'));
     final place = _unescape(value('LOCATION'));
     final notes = [
       description,
       if (place.isNotEmpty && !description.contains(place)) '地点：$place',
     ].where((s) => s.isNotEmpty).join('\n');
+    final customZone = firstValue(AppIdentity.acceptedIcsTimeZoneKeys);
+    final customSeries = firstValue(AppIdentity.acceptedIcsSeriesKeys);
+    final customId = firstValue(AppIdentity.acceptedIcsIdKeys);
+    final customColor = firstValue(AppIdentity.acceptedIcsColorKeys);
     return _event(
       title: _unescape(value('SUMMARY')),
       start: start,
       end: end,
-      zone: value('X-WEEKGLASS-TIMEZONE').isEmpty
-          ? zone
-          : location(value('X-WEEKGLASS-TIMEZONE')).name,
+      zone: customZone.isEmpty ? zone : location(customZone).name,
       uid: uid,
-      series: value('X-WEEKGLASS-SERIES').isEmpty
+      series: customSeries.isEmpty
           ? series
-          : 'cio-series-${_hash(value('X-WEEKGLASS-SERIES')).substring(0, 24)}',
-      nativeId: value('X-WEEKGLASS-ID').isEmpty
-          ? null
-          : value('X-WEEKGLASS-ID'),
+          : 'cio-series-${_hash(customSeries).substring(0, 24)}',
+      nativeId: customId.isEmpty ? null : customId,
       notes: notes,
-      color: _color(
-        value('X-WEEKGLASS-COLOR').isEmpty
-            ? value('COLOR')
-            : value('X-WEEKGLASS-COLOR'),
-      ),
+      color: _color(customColor.isEmpty ? value('COLOR') : customColor),
     );
   }
 
   _IcsDate _icsDate(_Property p, String fallback) {
     if (p.params['VALUE'] == 'DATE' || RegExp(r'^\d{8}$').hasMatch(p.value)) {
-      throw const FormatException('全天日程已跳过；WeekGlass 只显示有起止时间的日程。');
+      throw const FormatException('全天日程已跳过；${AppBrand.name} 只显示有起止时间的日程。');
     }
     final m = RegExp(r'^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z)?$')
         .firstMatch(p.value);
@@ -772,17 +785,18 @@ class CalendarCodec {
       '${d.year.toString().padLeft(4, '0')}${_two(d.month)}${_two(d.day)}T${_two(d.hour)}${_two(d.minute)}${_two(d.second)}Z';
   static String _two(int n) => n.toString().padLeft(2, '0');
   static EventColor _color(String value) {
+    value = value.trim();
     for (final color in EventColor.values) {
       if (value == color.key || value == color.label) return color;
     }
     return switch (value.toLowerCase()) {
-      'blue' || '#7f9bc9' => EventColor.mistBlue,
-      'purple' || 'violet' => EventColor.lavender,
-      'green' || 'teal' => EventColor.sageGreen,
-      'orange' => EventColor.softPeach,
-      'red' || 'pink' => EventColor.rose,
-      'yellow' || 'gold' => EventColor.warmSand,
-      'gray' || 'grey' => EventColor.slate,
+      'blue' || '#7f9bc9' || '蓝色' => EventColor.mistBlue,
+      'purple' || 'violet' || '紫色' => EventColor.lavender,
+      'green' || 'teal' || '绿色' || '青色' => EventColor.sageGreen,
+      'orange' || '橙色' => EventColor.softPeach,
+      'red' || 'pink' || '红色' || '粉色' => EventColor.rose,
+      'yellow' || 'gold' || '黄色' || '金色' => EventColor.warmSand,
+      'gray' || 'grey' || '灰色' => EventColor.slate,
       _ => EventColor.mistBlue,
     };
   }
@@ -793,7 +807,7 @@ class CalendarCodec {
           ..sort((a, b) => a.startUtc!.compareTo(b.startUtc!));
     if (format == CalendarFileFormat.json) {
       return const JsonEncoder.withIndent('  ').convert({
-        'format': 'weekglass-calendar',
+        'format': AppIdentity.exportJsonFormat,
         'version': 1,
         'events': [
           for (final e in items)
@@ -824,20 +838,21 @@ class CalendarCodec {
     final lines = [
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
-      'PRODID:-//WeekGlass//Calendar//ZH',
+      'PRODID:${AppIdentity.icsProdId}',
       'CALSCALE:GREGORIAN',
       for (final e in items) ...[
         'BEGIN:VEVENT',
-        'UID:${_escape(e.id)}@weekglass',
+        'UID:${_escape(e.id)}@${AppIdentity.icsUidDomain}',
         'DTSTAMP:${_icsStamp(e.updatedAtUtc)}',
         'DTSTART:${_icsStamp(e.startUtc!)}',
         'DTEND:${_icsStamp(e.endUtc!)}',
         'SUMMARY:${_escape(e.title)}',
         'DESCRIPTION:${_escape(e.notes ?? '')}',
-        'X-WEEKGLASS-ID:${e.id}',
-        'X-WEEKGLASS-COLOR:${e.color.key}',
-        'X-WEEKGLASS-TIMEZONE:${e.timeZoneId}',
-        if (e.seriesId != null) 'X-WEEKGLASS-SERIES:${_escape(e.seriesId!)}',
+        '${AppIdentity.icsIdKey}:${e.id}',
+        '${AppIdentity.icsColorKey}:${e.color.key}',
+        '${AppIdentity.icsTimeZoneKey}:${e.timeZoneId}',
+        if (e.seriesId != null)
+          '${AppIdentity.icsSeriesKey}:${_escape(e.seriesId!)}',
         'END:VEVENT',
       ],
       'END:VCALENDAR',

@@ -12,7 +12,7 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-namespace WeekGlassSetup
+namespace WeekGlacierSetup
 {
     internal static class InstallerSmoke
     {
@@ -29,8 +29,8 @@ namespace WeekGlassSetup
 
         private static string Install(Assembly setup, Installation installation, string destination, bool desktop = true)
         {
-            using (Stream payload = setup.GetManifestResourceStream("WeekGlass.Payload"))
-            using (Stream uninstaller = setup.GetManifestResourceStream("WeekGlass.Uninstaller"))
+            using (Stream payload = setup.GetManifestResourceStream("WeekGlacier.Payload"))
+            using (Stream uninstaller = setup.GetManifestResourceStream("WeekGlacier.Uninstaller"))
                 return installation.Install(destination, desktop, payload, uninstaller);
         }
 
@@ -287,7 +287,7 @@ namespace WeekGlassSetup
                 PressDialogKey(window, Keys.Enter);
                 Require(target.Text == selected && option.Checked, "Going back discarded the selected options");
                 PressDialogKey(window, Keys.Enter);
-                WaitForButton(window, "打开 WeekGlass");
+                WaitForButton(window, "打开 WeekGlacier");
                 Render(window, Path.Combine(output, "setup-complete-window.png"));
                 PressDialogKey(window, Keys.Escape);
                 Require(calls == 2 && window.IsDisposed, "Closing did not dismiss completed setup");
@@ -322,20 +322,38 @@ namespace WeekGlassSetup
 
         private static void SimulateLegacyInstall(Assembly setup, Paths paths)
         {
-            using (var zip = new ZipArchive(setup.GetManifestResourceStream("WeekGlass.Payload")))
+            using (var zip = new ZipArchive(setup.GetManifestResourceStream("WeekGlacier.Payload")))
                 zip.ExtractToDirectory(paths.DefaultRuntime);
             Directory.CreateDirectory(Paths.Setup(paths.DefaultRuntime));
-            using (var wrapped = setup.GetManifestResourceStream("WeekGlass.Uninstaller"))
+            using (var wrapped = setup.GetManifestResourceStream("WeekGlacier.Uninstaller"))
             using (var output = File.Create(Paths.Uninstaller(paths.DefaultRuntime)))
                 wrapped.CopyTo(output);
             using (var entry = Registry.CurrentUser.CreateSubKey(paths.UninstallKey))
             {
-                entry.SetValue("DisplayName", "WeekGlass");
+                entry.SetValue("DisplayName", "WeekGlacier");
                 entry.SetValue("DisplayVersion", Copy.Version(setup.GetName().Version));
                 entry.SetValue("InstallLocation", paths.DefaultRuntime);
                 entry.SetValue("UninstallString", "\"" + Paths.Uninstaller(paths.DefaultRuntime) + "\"");
             }
             // Reproduce the reported missing shortcuts on an existing installation.
+        }
+
+        private static void CreateShortcut(string filename, string target, string workingDirectory)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(filename));
+            object shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true));
+            try
+            {
+                dynamic link = ((dynamic)shell).CreateShortcut(filename);
+                try
+                {
+                    link.TargetPath = target;
+                    link.WorkingDirectory = workingDirectory;
+                    link.Save();
+                }
+                finally { Marshal.FinalReleaseComObject(link); }
+            }
+            finally { Marshal.FinalReleaseComObject(shell); }
         }
 
         [STAThread]
@@ -349,33 +367,84 @@ namespace WeekGlassSetup
                 try
                 {
                     Version version = Assembly.GetExecutingAssembly().GetName().Version;
-                    VerifyWindows(version, args[1], Path.Combine(Path.GetTempPath(), "WeekGlass", "Programs", "WeekGlass"));
-                    Console.WriteLine("WeekGlass {0}: verified the embedded 512 px brand mark, native button painting at 100%, 125%, and 150% geometry, Enter and Escape actions, error retry, and completion.", Copy.Version(version));
+                    VerifyWindows(version, args[1], Path.Combine(Path.GetTempPath(), "WeekGlacier", "Programs", "WeekGlacier"));
+                    Console.WriteLine("WeekGlacier {0}: verified the embedded 512 px brand mark, native button painting at 100%, 125%, and 150% geometry, Enter and Escape actions, error retry, and completion.", Copy.Version(version));
                     return 0;
                 }
                 catch (Exception problem) { Console.Error.WriteLine(problem); return 1; }
             }
             string fixture = Path.Combine(args[1], "fixture");
-            string identity = "Viliana.WeekGlass.Smoke." + Guid.NewGuid().ToString("N");
-            string support = Path.Combine(fixture, "Roaming", "Viliana", "WeekGlass");
-            var paths = new Paths(Path.Combine(fixture, "Programs", "WeekGlass"),
+            string identity = "Viliana.WeekGlacier.Smoke." + Guid.NewGuid().ToString("N");
+            string legacyIdentity = "Viliana.WeekGlass.Smoke." + Guid.NewGuid().ToString("N");
+            string support = Path.Combine(fixture, "Roaming", "Viliana", "WeekGlacier");
+            string legacySupport = Path.Combine(fixture, "Roaming", "Viliana", "WeekGlass");
+            var paths = new Paths(Path.Combine(fixture, "Programs", "WeekGlacier"),
+                Path.Combine(fixture, "Start Menu", "WeekGlacier.lnk"), Path.Combine(fixture, "Desktop", "WeekGlacier.lnk"),
+                support, identity, @"Local\" + identity + ".app",
                 Path.Combine(fixture, "Start Menu", "WeekGlass.lnk"), Path.Combine(fixture, "Desktop", "WeekGlass.lnk"),
-                support, identity, @"Local\" + identity + ".app");
+                legacySupport, legacyIdentity, @"Local\" + legacyIdentity + ".app");
             try
             {
                 Assembly setup = Assembly.LoadFile(Path.GetFullPath(args[0]));
                 Version version = setup.GetName().Version;
                 var installation = new Installation(paths, version);
                 Directory.CreateDirectory(support);
+                Directory.CreateDirectory(legacySupport);
                 // A synthetic settings marker, never a copy of an actual user database.
                 string settings = Path.Combine(support, "preferences.json");
                 File.WriteAllText(settings, "{}");
+                string legacyData = Path.Combine(legacySupport, "calendar.db");
+                File.WriteAllText(legacyData, "legacy-data");
+
+                // Seed a legacy WeekGlass installation to verify takeover and mutex guard.
+                string legacyRuntime = Path.Combine(fixture, "Programs", "WeekGlass");
+                Directory.CreateDirectory(legacyRuntime);
+                File.WriteAllText(Paths.LegacyApplication(legacyRuntime), "legacy-binary");
+                Directory.CreateDirectory(Paths.Setup(legacyRuntime));
+                File.WriteAllText(Paths.Uninstaller(legacyRuntime), "legacy-uninstaller");
+                CreateShortcut(paths.LegacyStartShortcut, Paths.LegacyApplication(legacyRuntime), legacyRuntime);
+                CreateShortcut(paths.LegacyDesktopShortcut, Paths.LegacyApplication(legacyRuntime), legacyRuntime);
+                using (var legacyKey = Registry.CurrentUser.CreateSubKey(paths.LegacyUninstallKey))
+                {
+                    legacyKey.SetValue("DisplayName", "WeekGlass");
+                    legacyKey.SetValue("InstallLocation", legacyRuntime);
+                    legacyKey.SetValue("UninstallString", "\"" + Paths.Uninstaller(legacyRuntime) + "\"");
+                }
+
                 string runtime = Path.Combine(fixture, "用户目录 With Spaces", "周日历");
                 Directory.CreateDirectory(runtime);
+                using (var ready = new ManualResetEvent(false))
+                using (var release = new ManualResetEvent(false))
+                {
+                    var legacyOwner = new Thread(() => {
+                        using (var mutex = new Mutex(true, paths.LegacyAppMutex))
+                        {
+                            ready.Set();
+                            release.WaitOne();
+                            mutex.ReleaseMutex();
+                        }
+                    });
+                    legacyOwner.Start();
+                    ready.WaitOne();
+                    try
+                    {
+                        try { Install(setup, installation, runtime); throw new Exception("Install succeeded while legacy WeekGlass was running"); }
+                        catch (InvalidOperationException error) { Require(error.Message.Contains("WeekGlass"), "Wrong running legacy app error: " + error.Message); }
+                    }
+                    finally { release.Set(); legacyOwner.Join(); }
+                }
+
                 Require(Install(setup, installation, runtime) == runtime, "Fresh custom install did not return chosen location");
                 Require(!Directory.Exists(paths.DefaultRuntime), "Fresh install ignored the custom location");
+                Require(!Directory.Exists(legacyRuntime) && !Directory.Exists(Paths.Setup(legacyRuntime)) &&
+                    !File.Exists(paths.LegacyStartShortcut) && !File.Exists(paths.LegacyDesktopShortcut),
+                    "Legacy WeekGlass program or shortcuts were not removed during takeover");
+                using (var legacyCheck = Registry.CurrentUser.OpenSubKey(paths.LegacyUninstallKey))
+                    Require(legacyCheck == null, "Legacy WeekGlass uninstall key was not removed");
+                Require(File.ReadAllText(legacyData) == "legacy-data", "Takeover modified legacy WeekGlass user data");
+
                 int count = 0;
-                using (var zip = new ZipArchive(setup.GetManifestResourceStream("WeekGlass.Payload")))
+                using (var zip = new ZipArchive(setup.GetManifestResourceStream("WeekGlacier.Payload")))
                     foreach (ZipArchiveEntry entry in zip.Entries)
                     {
                         if (entry.Name.Length == 0) continue;
@@ -459,7 +528,7 @@ namespace WeekGlassSetup
                 string previous = Path.Combine(fixture, "previous-app");
                 Directory.Move(runtime, previous);
                 Directory.CreateDirectory(runtime);
-                File.Copy(Path.Combine(previous, "weekglass.exe"), Paths.Application(runtime));
+                File.Copy(Path.Combine(previous, "weekglacier.exe"), Paths.Application(runtime));
                 VerifyShortcut(paths.StartShortcut, runtime);
                 VerifyRegistration(paths, runtime, version);
                 installation.Uninstall(runtime);
@@ -468,11 +537,16 @@ namespace WeekGlassSetup
                 Require(File.ReadAllText(settings) == "{}", "Uninstallation changed application settings");
 
                 VerifyWindows(version, args[2], runtime);
-                Console.WriteLine("WeekGlass {0}: verified {1} files at a custom Unicode path, both shortcuts, Installed Apps, in-place upgrade, downgrade guard, relocation rollback and success, desktop opt-out, running-app guard, updater swap, uninstall, settings retention and setup UI, including native button painting at 100%, 125%, and 150% geometry.", Copy.Version(version), count);
+                Console.WriteLine("WeekGlacier {0}: verified {1} files at a custom Unicode path, legacy WeekGlass takeover, both shortcuts, Installed Apps, in-place upgrade, downgrade guard, relocation rollback and success, desktop opt-out, running-app guard, updater swap, uninstall, settings retention and setup UI, including native button painting at 100%, 125%, and 150% geometry.", Copy.Version(version), count);
                 return 0;
             }
             catch (Exception problem) { Console.Error.WriteLine(problem); return 1; }
-            finally { Registry.CurrentUser.DeleteSubKeyTree(paths.UninstallKey, false); }
+            finally
+            {
+                Registry.CurrentUser.DeleteSubKeyTree(paths.UninstallKey, false);
+                if (!string.IsNullOrEmpty(paths.LegacyUninstallKey))
+                    Registry.CurrentUser.DeleteSubKeyTree(paths.LegacyUninstallKey, false);
+            }
         }
     }
 }

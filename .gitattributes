@@ -1,4 +1,12 @@
 * text=auto
+*.dart text eol=lf
+*.yaml text eol=lf
+*.csv text eol=lf
+*.ics text eol=lf
+*.json text eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.ps1 text eol=crlf
 *.bin binary
 *.zlib binary
 *.png binary

@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-namespace WeekGlassSetup
+namespace WeekGlacierSetup
 {
     internal sealed class SetupWindow : Form
     {
@@ -39,9 +39,9 @@ namespace WeekGlassSetup
             SuspendLayout();
             AutoScaleDimensions = new SizeF(96, 96);
             AutoScaleMode = AutoScaleMode.Dpi;
-            Text = uninstall ? Copy.Text("Uninstall WeekGlass", "卸载 WeekGlass") : Copy.Text("WeekGlass Setup", "安装 WeekGlass");
+            Text = uninstall ? Copy.Text("Uninstall WeekGlacier", "卸载 WeekGlacier") : Copy.Text("WeekGlacier Setup", "安装 WeekGlacier");
             Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-            using (Stream resource = typeof(SetupWindow).Assembly.GetManifestResourceStream("WeekGlass.Brand"))
+            using (Stream resource = typeof(SetupWindow).Assembly.GetManifestResourceStream("WeekGlacier.Brand"))
             using (var source = new Bitmap(resource)) logo = new Bitmap(source);
             ClientSize = new Size(600, 416);
             BackColor = Canvas;
@@ -53,7 +53,7 @@ namespace WeekGlassSetup
 
             var header = new BrandPanel { Bounds = new Rectangle(0, 0, 600, 120) };
             header.Controls.Add(new BrandMark { Name = "brandMark", Bounds = new Rectangle(31, 28, 64, 64), Image = logo, BackColor = Color.Transparent });
-            var wordmark = LabelAt("WeekGlass", 110, 29, 24, Color.White, true);
+            var wordmark = LabelAt("WeekGlacier", 110, 29, 24, Color.White, true);
             wordmark.Name = "wordmark";
             header.Controls.Add(wordmark);
             var tagline = LabelAt(Copy.Text("Week calendar for Windows", "Windows 周日历"), 113, 76, 10, Color.FromArgb(197, 206, 234));
@@ -67,13 +67,13 @@ namespace WeekGlassSetup
 
             options = new Panel { Bounds = new Rectangle(0, 120, 600, 230), TabIndex = 0 };
             options.Controls.Add(LabelAt(uninstall
-                ? Copy.Text("Remove WeekGlass", "卸载 WeekGlass")
-                : registered == null ? Copy.Text("Install WeekGlass", "安装 WeekGlass") : Copy.Text("Update WeekGlass", "更新 WeekGlass"),
+                ? Copy.Text("Remove WeekGlacier", "卸载 WeekGlacier")
+                : registered == null ? Copy.Text("Install WeekGlacier", "安装 WeekGlacier") : Copy.Text("Update WeekGlacier", "更新 WeekGlacier"),
                 32, 20, 18, Ink, true));
 
             var introduction = LabelAt(uninstall
                 ? Copy.Text("Your calendar and settings will stay on this PC.", "你的日程和偏好会继续保存在此电脑上。")
-                : Copy.Text("Set up WeekGlass for your Windows account.", "为当前 Windows 账号安装。"), 34, 62, 10, Muted);
+                : Copy.Text("Set up WeekGlacier for your Windows account.", "为当前 Windows 账号安装。"), 34, 62, 10, Muted);
             options.Controls.Add(introduction);
 
             var pathLabel = LabelAt(uninstall ? Copy.Text("Installation to remove", "将卸载的程序位置") : Copy.Text("Installation folder", "安装位置"), 34, 104, 10, Ink, true);
@@ -110,7 +110,7 @@ namespace WeekGlassSetup
             };
             options.Controls.Add(desktop);
             if (uninstall)
-                options.Controls.Add(LabelAt(Copy.Text("This also removes the Start menu and desktop shortcuts.", "同时移除「开始」菜单和桌面上的 WeekGlass 快捷方式。"), 34, 181, 10, Muted));
+                options.Controls.Add(LabelAt(Copy.Text("This also removes the Start menu and desktop shortcuts.", "同时移除「开始」菜单和桌面上的 WeekGlacier 快捷方式。"), 34, 181, 10, Muted));
 
             status = new Panel { Bounds = options.Bounds, Visible = false, TabIndex = 0 };
             heading = LabelAt("", 34, 43, 19, Ink, true);
@@ -297,7 +297,7 @@ namespace WeekGlassSetup
                 if (parent != null)
                 {
                     destination.Text = Paths.Equal(parent, Path.GetDirectoryName(initial))
-                        ? initial : Path.Combine(parent, "WeekGlass");
+                        ? initial : Path.Combine(parent, "WeekGlacier");
                     destination.SelectionStart = destination.TextLength;
                     destination.Focus();
                 }
@@ -345,26 +345,26 @@ namespace WeekGlassSetup
             options.Visible = false;
             status.Visible = true;
             actionHint.Text = "";
-            heading.Text = uninstall ? Copy.Text("Uninstalling WeekGlass", "正在卸载 WeekGlass") : Copy.Text("Setting up WeekGlass", "正在安装 WeekGlass");
+            heading.Text = uninstall ? Copy.Text("Uninstalling WeekGlacier", "正在卸载 WeekGlacier") : Copy.Text("Setting up WeekGlacier", "正在安装 WeekGlacier");
             details.Text = Copy.Text("This usually takes a few seconds.", "通常只需几秒。");
             progress.Visible = true;
             try
             {
                 installed = await Task.Run(() => operation(target, shortcut));
                 complete = true;
-                heading.Text = uninstall ? Copy.Text("WeekGlass has been removed", "已卸载 WeekGlass") : Copy.Text("WeekGlass is ready", "WeekGlass 已就绪");
+                heading.Text = uninstall ? Copy.Text("WeekGlacier has been removed", "已卸载 WeekGlacier") : Copy.Text("WeekGlacier is ready", "WeekGlacier 已就绪");
                 details.Text = uninstall
                     ? Copy.Text("Your calendar and settings are still on this PC.", "你的日程和偏好仍保存在此电脑上。")
                     : shortcut ? Copy.Text("Open it from the Start menu or your desktop.", "可从「开始」菜单或桌面打开。")
                         : Copy.Text("Open it from the Start menu.", "可从「开始」菜单打开。");
-                primary.Text = uninstall ? Copy.Text("Done", "完成") : Copy.Text("Open WeekGlass", "打开 WeekGlass");
+                primary.Text = uninstall ? Copy.Text("Done", "完成") : Copy.Text("Open WeekGlacier", "打开 WeekGlacier");
                 cancel.Text = Copy.Text("Close", "关闭");
                 cancel.Visible = !uninstall;
             }
             catch (Exception error)
             {
                 failed = true;
-                heading.Text = uninstall ? Copy.Text("Could not uninstall WeekGlass", "未能卸载 WeekGlass") : Copy.Text("Could not install WeekGlass", "未能安装 WeekGlass");
+                heading.Text = uninstall ? Copy.Text("Could not uninstall WeekGlacier", "未能卸载 WeekGlacier") : Copy.Text("Could not install WeekGlacier", "未能安装 WeekGlacier");
                 details.Text = Copy.Text("You can review the details and go back to try again.", "请查看下方说明，再返回重试。");
                 errorDetail.Text = error.Message;
                 errorDetail.Visible = true;
@@ -438,9 +438,9 @@ namespace WeekGlassSetup
             try
             {
                 dialog.SetOptions(0x20 /* PICKFOLDERS */ | 0x40 /* FORCEFILESYSTEM */ | 0x800 /* PATHMUSTEXIST */ | 0x2000000 /* DONTADDTORECENT */);
-                dialog.SetTitle(Copy.Text("Choose a parent folder for WeekGlass", "选择 WeekGlass 安装目录的上一级文件夹"));
+                dialog.SetTitle(Copy.Text("Choose a parent folder for WeekGlacier", "选择 WeekGlacier 安装目录的上一级文件夹"));
                 dialog.SetOkButtonLabel(Copy.Text("Select folder", "选择文件夹"));
-                dialog.SetFileNameLabel(Copy.Text("WeekGlass will be installed inside this folder", "将在此文件夹下安装 WeekGlass"));
+                dialog.SetFileNameLabel(Copy.Text("WeekGlacier will be installed inside this folder", "将在此文件夹下安装 WeekGlacier"));
                 if (initial != null && Directory.Exists(initial))
                 {
                     ShellItem folder;

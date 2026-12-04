@@ -1,4 +1,4 @@
-package org.weekglass.courseadapter
+package org.weekglacier.courseadapter
 
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonObject

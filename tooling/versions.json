@@ -25,7 +25,8 @@
     "edition": "Community",
     "version": "18.11.3",
     "workload": "Microsoft.VisualStudio.Workload.NativeDesktop",
-    "installPath": "C:\\WeekGlassToolchain\\visual-studio-community"
+    "installPath": "C:\\WeekGlacierToolchain\\visual-studio-community"
   },
-  "toolchainRoot": "C:\\WeekGlassToolchain"
+  "toolchainRoot": "C:\\WeekGlacierToolchain",
+  "legacyToolchainRoot": "C:\\WeekGlassToolchain"
 }

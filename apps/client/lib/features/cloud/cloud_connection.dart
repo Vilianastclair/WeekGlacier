@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:weekglass_data/weekglass_data.dart';
 
+import '../../app/app_identity.dart';
 import 'cloud_auth_service.dart';
 import 'cloud_sync_engine.dart';
 
@@ -133,7 +134,7 @@ class CloudConnection extends ChangeNotifier with WidgetsBindingObserver {
               account?['pending_email'] ??
               account?['username'])
           as String?;
-  String get displayName => auth.official ? 'WeekGlass 云' : '自己的服务器';
+  String get displayName => auth.official ? AppBrand.cloudName : '自己的服务器';
   void _changed() {
     if (!_disposed) notifyListeners();
   }

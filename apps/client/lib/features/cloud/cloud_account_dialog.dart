@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:weekglass_design_system/weekglass_design_system.dart';
 
+import '../../app/app_identity.dart';
 import '../calendar_io/calendar_file_store.dart';
 import 'cloud_auth_service.dart';
 import 'cloud_connection.dart';
@@ -45,7 +46,7 @@ class _AccountDialogState extends State<_AccountDialog> {
       final path = await saveCalendarFile(
         bytes: Uint8List.fromList(utf8.encode(jsonEncode(data))),
         suggestedName:
-            'WeekGlass-cloud-${DateTime.now().toIso8601String().substring(0, 10)}.json',
+            '${AppBrand.exportFilePrefix}-cloud-${DateTime.now().toIso8601String().substring(0, 10)}.json',
         extension: 'json',
         mimeType: 'application/json',
       );

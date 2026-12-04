@@ -3,8 +3,8 @@
 #include <dwmapi.h>
 #include <flutter_windows.h>
 
+#include "brand_identity.h"
 #include "resource.h"
-#include "single_instance.h"
 
 namespace {
 
@@ -17,7 +17,7 @@ namespace {
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
 #endif
 
-constexpr const wchar_t* kWindowClassName = kWeekGlassWindowClass;
+constexpr const wchar_t* kWindowClassName = brand::kWindowClass;
 
 /// Registry key for app theme preference.
 ///
@@ -209,7 +209,7 @@ Win32Window::MessageHandler(HWND hwnd,
     }
 
     case WM_ACTIVATE:
-      if (child_content_ != nullptr) {
+      if (LOWORD(wparam) != WA_INACTIVE && !HIWORD(wparam) && child_content_ != nullptr) {
         SetFocus(child_content_);
       }
       return 0;

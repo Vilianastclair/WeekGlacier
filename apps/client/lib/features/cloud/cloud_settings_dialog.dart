@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:weekglass_domain/weekglass_domain.dart';
 import 'package:weekglass_design_system/weekglass_design_system.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../../app/app_identity.dart';
 import 'cloud_account_dialog.dart';
 import 'cloud_auth_service.dart';
 import 'cloud_connection.dart';
@@ -82,10 +84,16 @@ class _CloudDialogState extends State<_CloudDialog> {
   }
 
   Future<void> _returnToWindow() async {
-    if (!Platform.isWindows || !mounted) return;
+    if (!mounted) return;
     try {
-      await windowManager.show();
-      if (mounted) await windowManager.focus();
+      if (Platform.isMacOS) {
+        await const MethodChannel(
+          AppIdentity.desktopChannel,
+        ).invokeMethod<void>('showPlanner');
+      } else if (Platform.isWindows) {
+        await windowManager.show();
+        if (mounted) await windowManager.focus();
+      }
     } catch (_) {
       // The confirmed connection remains visible when the user returns.
     }
@@ -168,7 +176,7 @@ class _CloudDialogState extends State<_CloudDialog> {
     final name = await showDialog<String>(
       context: context,
       builder: (_) => _DeviceNameDialog(
-        name: device['display_name'] as String? ?? 'WeekGlass',
+        name: device['display_name'] as String? ?? AppBrand.name,
       ),
     );
     if (mounted && name != null) {
@@ -273,7 +281,7 @@ class _CloudDialogState extends State<_CloudDialog> {
         segments: const [
           ButtonSegment(
             value: true,
-            label: Text('WeekGlass 云'),
+            label: Text(AppBrand.cloudName),
             icon: Icon(Icons.cloud_outlined),
           ),
           ButtonSegment(
@@ -589,7 +597,7 @@ class _CloudDialogState extends State<_CloudDialog> {
       for (final device in cloud.devices.where((d) => d['revoked_at'] == null))
         ListTile(
           contentPadding: const EdgeInsets.only(left: 12),
-          title: Text('${device['display_name'] ?? 'WeekGlass'}'),
+          title: Text('${device['display_name'] ?? AppBrand.name}'),
           subtitle: device['device_id'] == cloud.auth.deviceId
               ? const Text('本机')
               : null,

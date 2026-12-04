@@ -44,14 +44,14 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.byTooltip('2026年12月28日 – 2027年1月3日 · 跳转到日期'),
+          find.byTooltip('2026年12月28日 – 2027年1月3日，跳转到日期'),
           findsOneWidget,
         );
         final before = controller.anchorDate;
-        await tester.tap(find.byTooltip('下一时段 · Ctrl+→'));
+        await tester.tap(find.byTooltip('下一时段 Ctrl+→'));
         await tester.pumpAndSettle();
         expect(controller.anchorDate.difference(before).inDays, 7);
-        await tester.tap(find.byTooltip('上一时段 · Ctrl+←'));
+        await tester.tap(find.byTooltip('上一时段 Ctrl+←'));
         await tester.pumpAndSettle();
         expect(controller.anchorDate, before);
         await tester.tap(find.byKey(const ValueKey('date-jump')));

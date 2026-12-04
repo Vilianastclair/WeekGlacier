@@ -4,17 +4,19 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 import 'package:weekglass_data/weekglass_data.dart';
 
+import '../../app/app_identity.dart';
 import '../updates/update_service.dart';
 import 'cloud_auth_callback_page.dart';
 
-const officialCloudOrigin = 'https://cloud.viliana.cn';
-const legacyOfficialCloudOrigin = 'https://cloud.viliana.cn:8443';
+const officialCloudOrigin = AppIdentity.officialCloudOrigin;
+const legacyOfficialCloudOrigin = AppIdentity.legacyOfficialCloudOrigin;
 
 enum CloudPortalPage {
   account(''),
@@ -43,6 +45,27 @@ class CloudApiException extends SyncRequestException {
 }
 
 enum CloudLoginPhase { checkingServer, waitingForBrowser, exchanging, saving }
+
+enum CloudDevicePlatform {
+  windows('windows', '${AppBrand.name} Windows'),
+  android('android', '${AppBrand.name} Android'),
+  macOS('macos', '${AppBrand.name} macOS'),
+  iOS('ios', '${AppBrand.name} iPhone');
+
+  const CloudDevicePlatform(this.id, this.label);
+  final String id;
+  final String label;
+
+  static CloudDevicePlatform? forOperatingSystem(String operatingSystem) {
+    return switch (operatingSystem) {
+      'windows' => windows,
+      'android' => android,
+      'macos' => macOS,
+      'ios' => iOS,
+      _ => null,
+    };
+  }
+}
 
 class CloudLoginException extends StateError {
   CloudLoginException(super.message);
@@ -86,14 +109,99 @@ abstract interface class CloudTokenVault {
 }
 
 class SecureCloudTokenVault implements CloudTokenVault {
-  static const _storage = FlutterSecureStorage();
-  static const _key = 'weekglass.cloud.session.v1';
+  static const _storage = FlutterSecureStorage(
+    mOptions: MacOsOptions(usesDataProtectionKeychain: false),
+  );
+  static const _key = AppIdentity.secureSessionKey;
+  static const _legacyKey = AppIdentity.legacySecureSessionKey;
   @override
-  Future<String?> read() => _storage.read(key: _key);
+  Future<String?> read() async {
+    final current = await _storage.read(key: _key);
+    if (current != null) return current;
+    final legacy = await _storage.read(key: _legacyKey);
+    if (legacy != null) {
+      try {
+        await _storage.write(key: _key, value: legacy);
+      } catch (_) {
+        // Returning the legacy value still keeps the migrated session active.
+      }
+    }
+    return legacy;
+  }
+
   @override
   Future<void> write(String value) => _storage.write(key: _key, value: value);
   @override
-  Future<void> clear() => _storage.delete(key: _key);
+  Future<void> clear() async {
+    await _storage.delete(key: _key);
+    try {
+      await _storage.delete(key: _legacyKey);
+    } catch (_) {}
+  }
+}
+
+/// The native broker owns the refresh credential. Dart keeps the current
+/// short-lived access grant in memory and uses an opaque ID to request renewal.
+class MacCloudSessionVault implements CloudTokenVault {
+  static const _channel = MethodChannel(AppIdentity.macAccountChannel);
+
+  Future<Map<String, dynamic>> _call(Map<String, dynamic> input) async {
+    final reply = await _channel.invokeMethod<String>(
+      'account',
+      jsonEncode(input),
+    );
+    final result = jsonDecode(reply!) as Map<String, dynamic>;
+    if (result['error'] != null) {
+      if (result['error'] == 'keychain') {
+        throw CloudLoginException('macOS 钥匙串暂时不可用，请解锁后重试。');
+      }
+      throw CloudApiException(
+        result['status'] as int,
+        result['error'] as String,
+        {},
+      );
+    }
+    return (result['value'] as Map<String, dynamic>?) ?? {};
+  }
+
+  @override
+  Future<String?> read() async {
+    final result = await _call({'op': 'restore'});
+    return result.isEmpty ? null : jsonEncode(result);
+  }
+
+  @override
+  Future<void> write(String value) async {
+    final current = jsonDecode(value) as Map<String, dynamic>;
+    await _call({
+      'op': 'commit',
+      'handle': current['refresh_token'],
+      'merge': current['merge_approved'],
+      'sleep': current['sleep_schedule_approved'],
+    });
+  }
+
+  @override
+  Future<void> clear() async {
+    await _call({'op': 'clear'});
+  }
+
+  Future<Map<String, dynamic>> authorize(
+    String origin,
+    String server,
+    Map<String, dynamic> grant,
+  ) => _call({
+    'op': 'authorize',
+    'origin': origin,
+    'server_id': server,
+    ...grant,
+  });
+
+  Future<Map<String, dynamic>> renew(String handle) =>
+      _call({'op': 'renew', 'handle': handle});
+  Future<void> revoke(String handle) async {
+    await _call({'op': 'revoke', 'handle': handle});
+  }
 }
 
 typedef CloudHttpTransport = Future<Map<String, dynamic>> Function(
@@ -183,17 +291,28 @@ class CloudAuthService {
     CloudTokenVault? vault,
     CloudHttpTransport? transport,
     Future<bool> Function(Uri)? browserLauncher,
+    CloudDevicePlatform? devicePlatform,
     this.callbackTimeout = const Duration(minutes: 5),
-  }) : _vault = vault ?? SecureCloudTokenVault(),
+  }) : _vault =
+           vault ??
+           (Platform.isMacOS
+               ? MacCloudSessionVault()
+               : SecureCloudTokenVault()),
        _transportOverride = transport,
+       _devicePlatform =
+           devicePlatform ??
+           CloudDevicePlatform.forOperatingSystem(Platform.operatingSystem),
+       _useSafariSheet = Platform.isIOS && browserLauncher == null,
        _launch =
            browserLauncher ??
            ((uri) => launchUrl(uri, mode: LaunchMode.externalApplication));
 
   final CloudTokenVault _vault;
   final CloudHttpTransport? _transportOverride;
+  final CloudDevicePlatform? _devicePlatform;
   final Duration callbackTimeout;
   final Future<bool> Function(Uri) _launch;
+  final bool _useSafariSheet;
   bool Function()? syncTransportAllowed;
   Map<String, dynamic>? _session;
   Future<String>? _refreshing;
@@ -254,15 +373,18 @@ class CloudAuthService {
     }
     final value = jsonDecode(stored) as Map<String, dynamic>;
     validateCloudOrigin(value['origin'] as String);
-    _validateTokens(value);
+    _validateTokens(value, offlineState: _vault is MacCloudSessionVault);
     _session = value;
     _sessionGeneration++;
     _refreshing = null;
   }
 
-  void _validateTokens(Map<String, dynamic> tokens) {
+  void _validateTokens(
+    Map<String, dynamic> tokens, {
+    bool offlineState = false,
+  }) {
     for (final key in [
-      'access_token',
+      if (!offlineState) 'access_token',
       'refresh_token',
       'server_id',
       'account_id',
@@ -291,7 +413,7 @@ class CloudAuthService {
         throw const FormatException('登录身份无效');
       }
     }
-    if ((tokens['access_token'] as String).length < 32 ||
+    if ((!offlineState && (tokens['access_token'] as String).length < 32) ||
         (tokens['refresh_token'] as String).length < 32) {
       throw const FormatException('登录凭据无效');
     }
@@ -314,6 +436,8 @@ class CloudAuthService {
     HttpServer? listener;
     final callbackResponses = <Future<void>>[];
     final receipt = Completer<bool>();
+    var presentedSafari = false;
+    var continuesToPlans = false;
     try {
       onPhaseChanged?.call(CloudLoginPhase.checkingServer);
       final base = validateCloudOrigin(address);
@@ -388,6 +512,11 @@ class CloudAuthService {
         );
         if (claimedCode == null) {
           claimedCode = code;
+          continuesToPlans =
+              (base.origin == officialCloudOrigin ||
+                  base.origin == legacyOfficialCloudOrigin) &&
+              q['signup']?.length == 1 &&
+              q['signup']!.single == '1';
           result.complete(code);
         }
       });
@@ -396,7 +525,7 @@ class CloudAuthService {
           .replace(
             queryParameters: {
               'response_type': 'code',
-              'client_id': 'weekglass-native',
+              'client_id': AppIdentity.oauthClientId,
               'redirect_uri': redirect,
               'code_challenge': challenge,
               'code_challenge_method': 'S256',
@@ -406,15 +535,23 @@ class CloudAuthService {
           );
       onPhaseChanged?.call(CloudLoginPhase.waitingForBrowser);
       login.checkCancellation();
-      final launch = Future.sync(() => _launch(authorization)).then(
-        (opened) {
-          if (!opened) throw CloudLoginException('无法打开浏览器，请检查默认浏览器设置。');
-          return result.future;
-        },
-        onError: (Object _) {
-          throw CloudLoginException('无法打开浏览器，请检查默认浏览器设置。');
-        },
-      );
+      // Keep the app's loopback callback alive while the system browser handles
+      // credentials. Subscription and account links still use the external browser.
+      presentedSafari = _useSafariSheet;
+      final launch =
+          Future.sync(
+            () => presentedSafari
+                ? launchUrl(authorization, mode: LaunchMode.inAppBrowserView)
+                : _launch(authorization),
+          ).then(
+            (opened) {
+              if (!opened) throw CloudLoginException('无法打开浏览器，请检查默认浏览器设置。');
+              return result.future;
+            },
+            onError: (Object _) {
+              throw CloudLoginException('无法打开浏览器，请检查默认浏览器设置。');
+            },
+          );
       final code = await login.wait(
         Future.any<String>([result.future, launch]),
         timeout: callbackTimeout,
@@ -423,21 +560,25 @@ class CloudAuthService {
       login.checkCancellation();
       onPhaseChanged?.call(CloudLoginPhase.exchanging);
       login.checkCancellation();
+      final grant = <String, dynamic>{
+        'grant_type': 'authorization_code',
+        'client_id': AppIdentity.oauthClientId,
+        'code': code,
+        'redirect_uri': redirect,
+        'code_verifier': verifier,
+        'device_id': device,
+      };
+      final vault = _vault;
       final tokens = await login.wait(
-        _transport(
-          base.resolve('/v1/auth/token'),
-          'POST',
-          {
-            'grant_type': 'authorization_code',
-            'client_id': 'weekglass-native',
-            'code': code,
-            'redirect_uri': redirect,
-            'code_verifier': verifier,
-            'device_id': device,
-          },
-          {},
-          true,
-        ),
+        vault is MacCloudSessionVault
+            ? vault.authorize(base.origin, info['server_id'] as String, grant)
+            : _transport(
+                base.resolve('/v1/auth/token'),
+                'POST',
+                grant,
+                {},
+                true,
+              ),
         timeout: const Duration(seconds: 35),
         timeoutMessage: '接收授权超时，请重新连接。',
       );
@@ -462,6 +603,13 @@ class CloudAuthService {
       // Allow the claimed request to deliver its receipt without holding the
       // UI hostage if the browser closes or never reads its response.
       unawaited(_closeCallback(listener, callbackResponses));
+      if (presentedSafari && !(login.committed && continuesToPlans)) {
+        try {
+          await closeInAppWebView();
+        } catch (_) {
+          // The user may already have dismissed Safari.
+        }
+      }
       _login = null;
       login.finished.complete();
     }
@@ -563,16 +711,16 @@ class CloudAuthService {
     String device,
     String access,
   ) async {
+    final platform = _devicePlatform;
+    if (platform == null) return;
     try {
       await _transport(
         base.resolve('/v1/devices/$device'),
         'PATCH',
         {
           'device_id': device,
-          'display_name': Platform.isWindows
-              ? 'WeekGlass Windows'
-              : 'WeekGlass Android',
-          'platform': Platform.isWindows ? 'windows' : 'android',
+          'display_name': platform.label,
+          'platform': platform.id,
           'app_version':
               '${UpdateService.currentVersion}+${UpdateService.currentBuild}',
         },
@@ -662,7 +810,11 @@ class CloudAuthService {
       );
     }
 
-    final access = session['access_token'] as String;
+    if (session['access_token'] == null && _vault is MacCloudSessionVault) {
+      await _renewOnce(generation);
+      _ensureSession(generation);
+    }
+    final access = _session!['access_token'] as String;
     try {
       return await send(access);
     } on CloudApiException catch (error) {
@@ -670,36 +822,37 @@ class CloudAuthService {
       _ensureSession(generation);
       ensureSyncAllowed();
       if (_session?['access_token'] == access) {
-        var refresh = _refreshing;
-        if (refresh == null) {
-          final pending = _refresh(generation);
-          _refreshing = refresh = pending.whenComplete(() {
-            if (_sessionGeneration == generation) _refreshing = null;
-          });
-        }
-        await refresh;
+        await _renewOnce(generation);
       }
       _ensureSession(generation);
       return send(_session!['access_token'] as String);
     }
   }
 
+  Future<String> _renewOnce(int generation) =>
+      _refreshing ??= _refresh(generation).whenComplete(() {
+        if (_sessionGeneration == generation) _refreshing = null;
+      });
+
   Future<String> _refresh(int generation) async {
     final old = _session!;
     late Map<String, dynamic> tokens;
     try {
-      tokens = await _transport(
-        Uri.parse(old['origin'] as String).resolve('/v1/auth/token'),
-        'POST',
-        {
-          'grant_type': 'refresh_token',
-          'client_id': 'weekglass-native',
-          'refresh_token': old['refresh_token'],
-          'device_id': old['device_id'],
-        },
-        {},
-        true,
-      );
+      final vault = _vault;
+      tokens = vault is MacCloudSessionVault
+          ? await vault.renew(old['refresh_token'] as String)
+          : await _transport(
+              Uri.parse(old['origin'] as String).resolve('/v1/auth/token'),
+              'POST',
+              {
+                'grant_type': 'refresh_token',
+                'client_id': AppIdentity.oauthClientId,
+                'refresh_token': old['refresh_token'],
+                'device_id': old['device_id'],
+              },
+              {},
+              true,
+            );
     } on CloudApiException catch (error) {
       if (error.code == 'invalid_grant' || error.status == 401) {
         throw CloudApiException(401, 'session_expired', {});
@@ -755,16 +908,19 @@ class CloudAuthService {
     final latest = _session ?? session;
     if (latest != null) {
       try {
-        await _transport(
-          Uri.parse(latest['origin'] as String).resolve('/v1/auth/revoke'),
-          'POST',
-          {
-            'refresh_token': rotatedToken ?? latest['refresh_token'],
-            'device_id': latest['device_id'],
-          },
-          {},
-          false,
-        );
+        final handle = rotatedToken ?? latest['refresh_token'] as String;
+        final vault = _vault;
+        if (vault is MacCloudSessionVault) {
+          await vault.revoke(handle);
+        } else {
+          await _transport(
+            Uri.parse(latest['origin'] as String).resolve('/v1/auth/revoke'),
+            'POST',
+            {'refresh_token': handle, 'device_id': latest['device_id']},
+            {},
+            false,
+          );
+        }
       } catch (_) {
         // Offline logout always clears local credentials; server tokens expire.
       }

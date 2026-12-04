@@ -11,7 +11,13 @@ import tempfile
 def main():
     root = Path(__file__).resolve().parents[2]
     config = json.loads((root / "tooling/versions.json").read_text(encoding="utf-8"))
-    toolchain = Path(os.environ.get("WEEKGLASS_TOOLCHAIN_HOME", config["toolchainRoot"]))
+    configured = os.environ.get("WEEKGLACIER_TOOLCHAIN_HOME") or os.environ.get("WEEKGLASS_TOOLCHAIN_HOME")
+    if configured:
+        toolchain = Path(configured)
+    else:
+        primary = Path(config["toolchainRoot"])
+        legacy = Path(config.get("legacyToolchainRoot", "")) if config.get("legacyToolchainRoot") else None
+        toolchain = primary if primary.is_dir() or legacy is None or not legacy.is_dir() else legacy
     java = toolchain / "jdk/current"
     version = config["java"]["version"]
     release = (java / "release").read_text(encoding="utf-8").splitlines()

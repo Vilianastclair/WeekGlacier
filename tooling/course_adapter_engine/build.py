@@ -22,12 +22,15 @@ COMPILER = [f"org.jetbrains.kotlin:{a}:{K}" for a in ("kotlin-compiler-embeddabl
 def resolve(coord):
     group, artifact, version = coord.split(":")
     filename = f"{artifact}-{version}.jar"
-    portable = Path(os.environ.get("WEEKGLASS_TOOLCHAIN_HOME","C:/WeekGlassToolchain"))
+    portable = Path(os.environ.get("WEEKGLACIER_TOOLCHAIN_HOME", os.environ.get("WEEKGLASS_TOOLCHAIN_HOME", "C:/WeekGlassToolchain")))
     for gradle in (os.environ.get("GRADLE_USER_HOME"), portable/"gradle-cache",Path.home()/".gradle"):
         if gradle:
             jars = sorted((Path(gradle)/"caches/modules-2/files-2.1"/group/artifact/version).glob("*/"+filename))
             if jars: return jars[0]
-    cache = Path(os.environ.get("COURSE_ADAPTER_MAVEN_CACHE",Path.home()/".cache/weekglass-courseadapter/maven")) / group.replace(".","/") / artifact / version
+    cache = Path(os.environ.get("COURSE_ADAPTER_MAVEN_CACHE",Path.home()/".cache/weekglacier-courseadapter/maven")) / group.replace(".","/") / artifact / version
+    legacy_cache = Path.home()/".cache/weekglass-courseadapter/maven" / group.replace(".","/") / artifact / version
+    if not (cache/filename).exists() and (legacy_cache/filename).exists():
+        return legacy_cache/filename
     cache.mkdir(parents=True,exist_ok=True)
     path = cache/filename
     if not path.exists():
@@ -43,7 +46,7 @@ def resolve(coord):
 def jdk():
     if os.environ.get("JAVA_HOME"): return Path(os.environ["JAVA_HOME"])/"bin"
     if shutil.which("javac"): return Path(shutil.which("javac")).parent
-    return Path(os.environ.get("WEEKGLASS_TOOLCHAIN_HOME","C:/WeekGlassToolchain"))/"jdk/current/bin"
+    return Path(os.environ.get("WEEKGLACIER_TOOLCHAIN_HOME", os.environ.get("WEEKGLASS_TOOLCHAIN_HOME", "C:/WeekGlassToolchain")))/"jdk/current/bin"
 
 def invoke(args, cwd):
     # javac/Kotlin argument files avoid the Windows process command length limit.
@@ -53,7 +56,7 @@ def invoke(args, cwd):
 
 def cli_manifest(runtime):
     # Manifest continuation lines start with one space; stay within the byte limit.
-    fields=["Manifest-Version: 1.0","Main-Class: org.weekglass.courseadapter.Main",
+    fields=["Manifest-Version: 1.0","Main-Class: org.weekglacier.courseadapter.Main",
             "Class-Path: "+" ".join("lib/"+p.name for p in runtime)]
     lines=[]
     for field in fields:

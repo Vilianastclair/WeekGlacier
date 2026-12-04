@@ -1,5 +1,6 @@
 #include "timetable_ocr.h"
 #include "timetable_ocr_core.h"
+#include "brand_identity.h"
 
 #include <flutter/standard_method_codec.h>
 #include <cstring>
@@ -73,7 +74,7 @@ std::vector<uint8_t> ClipboardImage(HWND window) {
 TimetableOcr::TimetableOcr(HWND window, flutter::BinaryMessenger* messenger)
     : window_(window) {
   channel_ = std::make_unique<flutter::MethodChannel<Value>>(messenger,
-      "weekglass/timetable_ocr", &flutter::StandardMethodCodec::GetInstance());
+      brand::kTimetableOcrChannel, &flutter::StandardMethodCodec::GetInstance());
   channel_->SetMethodCallHandler([this](const auto& call, auto result) {
     if (call.method_name() == "clipboardImage") {
       try { result->Success(Value(ClipboardImage(window_))); }

@@ -53,6 +53,12 @@ END
 // Icon with lowest ID value placed first to ensure application icon
 // remains consistent on all systems.
 IDI_APP_ICON            ICON                    "resources\\app_icon.ico"
+IDI_ICON_MOONSTONE      ICON                    "resources\\app_icon_moonstone.ico"
+IDI_ICON_AMETHYST       ICON                    "resources\\app_icon_amethyst.ico"
+IDI_ICON_ROSE_QUARTZ    ICON                    "resources\\app_icon_rose_quartz.ico"
+IDI_ICON_CHAMPAGNE      ICON                    "resources\\app_icon_champagne.ico"
+IDI_ICON_GLACIER        ICON                    "resources\\app_icon_glacier.ico"
+IDI_ICON_GRAPHITE       ICON                    "resources\\app_icon_graphite.ico"
 
 
 /////////////////////////////////////////////////////////////////////////////
@@ -90,12 +96,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "Viliana" "\0"
-            VALUE "FileDescription", "WeekGlass calendar" "\0"
+            VALUE "FileDescription", "WeekGlacier calendar" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "WeekGlass" "\0"
+            VALUE "InternalName", "WeekGlacier" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 Viliana. All rights reserved." "\0"
-            VALUE "OriginalFilename", "weekglass.exe" "\0"
-            VALUE "ProductName", "WeekGlass" "\0"
+            VALUE "OriginalFilename", "weekglacier.exe" "\0"
+            VALUE "ProductName", "WeekGlacier" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

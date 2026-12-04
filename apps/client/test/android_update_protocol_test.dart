@@ -10,7 +10,7 @@ void main() {
 
   Map<String, dynamic> identity() => {
     'schema': 1,
-    'product': 'weekglass',
+    'product': 'weekglacier',
     'platform': 'android-arm64',
     'channel': 'stable',
     'version': '0.20.2',
@@ -20,7 +20,7 @@ void main() {
   };
 
   Map<String, dynamic> apk() => {
-    'path': 'weekglass.apk',
+    'path': 'weekglacier.apk',
     'size': 3,
     'sha256': digest,
     'full': {'encoding': 'raw', 'size': 3, 'sha256': digest},
@@ -45,7 +45,7 @@ void main() {
   test('Android channel only references the signed platform and build', () {
     final data = {
       ...identity(),
-      'kind': 'weekglass-channel',
+      'kind': 'weekglacier-channel',
       'manifest': {
         'path': 'manifests/android-arm64/stable/26/$digest.json',
         'size': 1000,
@@ -83,7 +83,7 @@ void main() {
     () {
       validate(manifest());
       final invalid = <Map<String, dynamic>>[
-        {...apk(), 'path': '../weekglass.apk'},
+        {...apk(), 'path': '../weekglacier.apk'},
         {...apk(), 'path': 'other.apk'},
         {
           ...apk(),

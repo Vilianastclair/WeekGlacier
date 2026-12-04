@@ -11,9 +11,12 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../../app/app_identity.dart';
 import 'accepted_update.dart';
 import 'android_update_bridge.dart';
 import 'android_update_request.dart';
+import 'mac_update_bridge.dart';
+import 'update_client_version.dart';
 import 'update_object_download.dart';
 import 'update_protocol.dart';
 import 'update_reconstruction.dart';
@@ -51,18 +54,21 @@ class UpdateService extends ChangeNotifier {
     this._windowsInstallation,
     this._launchWindowsUpdate = _runWindowsHelper,
     this._origin = updateOrigin,
-  }) : isAndroid = android ?? Platform.isAndroid;
+  }) : isAndroid = android ?? Platform.isAndroid,
+       isMac = android == null && Platform.isMacOS;
 
   @visibleForTesting
   UpdateService.androidForTesting({
     required Directory updateRoot,
-    required UpdateMetadata metadata,
+    UpdateMetadata? metadata,
     required UpdateEnvelopeVerifier verifyEnvelope,
+    String origin = updateOrigin,
   }) : this._(
          android: true,
          updateRoot: updateRoot,
          fetchMetadata: metadata,
          verifyEnvelope: verifyEnvelope,
+         origin: origin,
        );
 
   @visibleForTesting
@@ -84,8 +90,20 @@ class UpdateService extends ChangeNotifier {
        );
 
   static final instance = UpdateService._();
-  static const currentVersion = '0.22.0';
-  static const currentBuild = 49;
+  static const currentVersion = String.fromEnvironment(
+    'WEEKGLACIER_RELEASE_VERSION',
+    defaultValue: String.fromEnvironment(
+      'WEEKGLASS_RELEASE_VERSION',
+      defaultValue: '1.0.2',
+    ),
+  );
+  static const currentBuild = int.fromEnvironment(
+    'WEEKGLACIER_RELEASE_BUILD',
+    defaultValue: int.fromEnvironment(
+      'WEEKGLASS_RELEASE_BUILD',
+      defaultValue: 70,
+    ),
+  );
   Future<void> Function()? beforeInstall;
   Future<void> Function()? beforeAndroidInstall;
   Future<void> Function()? afterInstallFailure;
@@ -93,9 +111,10 @@ class UpdateService extends ChangeNotifier {
   /// The planner supplies this gate so a new modal or a drag is not cut off.
   bool Function()? canInstallAutomatically;
   bool get _automaticInstallAllowed => canInstallAutomatically?.call() ?? true;
-  bool get sealingWindowsInstall => _sealingWindowsInstall;
-  bool _sealingWindowsInstall = false;
-  bool _windowsAutoInstallPending = false;
+  static const _laterKey = AppIdentity.deferredRestartKey;
+  bool _restartPromptPending = false;
+  bool get shouldPromptForRestart => _restartPromptPending && ready && !busy;
+  bool get sealingForInstall => isMac && _mac.sealing;
   bool _androidRespectsPlanner = false;
   bool _startupChecked = false;
   bool _openCheckInProgress = false;
@@ -121,14 +140,19 @@ class UpdateService extends ChangeNotifier {
   bool needsInstallPermission = false;
   bool androidBackgroundDownloadUnavailable = false;
   bool get supportsUpdates =>
-      Platform.isWindows || isAndroid || _windowsInstallation != null;
+      Platform.isWindows || isAndroid || isMac || _windowsInstallation != null;
   final bool isAndroid;
+  final bool isMac;
+  late final _mac = MacUpdateBridge(
+    canRelaunch: () => canInstallAutomatically?.call() == true,
+    prepare: () async => beforeInstall?.call(),
+    resume: () async => afterInstallFailure?.call(),
+    show: _show,
+  );
   bool get ready => isAndroid ? _androidArtifact != null : _stage != null;
   String get _platform => isAndroid ? 'android-arm64' : 'windows-x64';
-  String get _floorKey => isAndroid
-      ? 'weekglass_update_floor_android_arm64'
-      : 'weekglass_update_floor';
-  String get _skipKey => 'weekglass_skipped_update_$_platform';
+  String get _floorKey => AppIdentity.updateFloorKey(isAndroid: isAndroid);
+  String get _skipKey => AppIdentity.updateSkipKey(_platform);
 
   final _android = const AndroidUpdateBridge();
   final _secure = const FlutterSecureStorage();
@@ -156,17 +180,39 @@ class UpdateService extends ChangeNotifier {
     notifyListeners();
   }
 
+  @visibleForTesting
+  Future<List<int>> metadataForTesting(
+    String relative,
+    int limit, {
+    File? cache,
+  }) => _metadata(relative, limit, cache: cache);
+
   Future<List<int>> _metadata(String relative, int limit, {File? cache}) async {
     if (_fetchMetadata case final fetch?) {
       return fetch(relative, limit, cache: cache);
     }
+    // Android reports its actual installed PackageManager identity. A failure
+    // stops this request rather than routing with stale fallback constants.
+    final device = isAndroid ? await _android.info() : null;
+    final clientVersion = UpdateClientVersion(
+      device?.version ?? currentVersion,
+      device?.build ?? currentBuild,
+    );
     final http = HttpClient()..connectionTimeout = const Duration(seconds: 20);
     try {
       final request = await http.getUrl(Uri.parse(_origin).resolve(relative));
+      clientVersion.headers.forEach(request.headers.set);
       request.followRedirects = false;
       request.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
       final tag = cache == null ? null : File('${cache.path}.etag');
-      if (cache != null && await cache.exists() && await tag!.exists()) {
+      final lane = cache == null ? null : File('${cache.path}.client-version');
+      final laneIdentity = '${clientVersion.version}\n${clientVersion.build}';
+      final cacheMatchesClient =
+          cache != null &&
+          await cache.exists() &&
+          await lane!.exists() &&
+          await lane.readAsString() == laneIdentity;
+      if (cacheMatchesClient && await tag!.exists()) {
         request.headers.set(
           HttpHeaders.ifNoneMatchHeader,
           await tag.readAsString(),
@@ -175,7 +221,7 @@ class UpdateService extends ChangeNotifier {
       final response = await request.close().timeout(
         const Duration(seconds: 30),
       );
-      if (response.statusCode == 304 && cache != null && await cache.exists()) {
+      if (response.statusCode == 304 && cacheMatchesClient) {
         return await cache.readAsBytes();
       }
       if (response.statusCode == 404 || response.statusCode == 410) {
@@ -205,6 +251,9 @@ class UpdateService extends ChangeNotifier {
         } else if (await tag!.exists()) {
           await tag.delete();
         }
+        // A pre-upgrade/headerless channel body must never satisfy the next
+        // release's negotiated check, even if a server returns an old ETag.
+        await lane!.writeAsString(laneIdentity, flush: true);
       }
       return bytes;
     } finally {
@@ -222,12 +271,19 @@ class UpdateService extends ChangeNotifier {
     }
   }
 
-  Future<void> check() => _runUpdateWork(() => _check(startup: false));
+  Future<void> check() => isMac
+      ? _mac.check(startup: false)
+      : _runUpdateWork(() => _check(startup: false));
 
   /// Resume an already authorized job first. A normal startup reaches only
   /// the stable channel (ETag and signed cached body), not the manifest or APK.
   Future<void> checkOnStartup() async {
     if (_startupChecked || !supportsUpdates) return;
+    if (isMac) {
+      _startupChecked = true;
+      await _mac.check(startup: true);
+      return;
+    }
     _queuedOpenCheck = _OpenUpdateCheck.startup;
     await _runQueuedOpenCheck();
   }
@@ -409,16 +465,20 @@ class UpdateService extends ChangeNotifier {
         final bytes = _checkedChannel;
         if (!identical(offer, _startupOffer) || bytes == null) return;
         _startupOffer = null;
-        final accepted = AcceptedUpdate.newJob(offer.build, bytes);
-        try {
-          await accepted.save(await _root());
-          _activeAcceptance = accepted;
-        } catch (_) {
-          _show('未能保存更新任务，请在设置中重试');
-          return;
-        }
-        await _continueAcceptedUpdate(accepted);
+        await _acceptDownload(offer.build, bytes);
       });
+
+  Future<void> _acceptDownload(int build, List<int> bytes) async {
+    final accepted = AcceptedUpdate.newJob(build, bytes);
+    try {
+      await accepted.save(await _root());
+      _activeAcceptance = accepted;
+    } catch (_) {
+      _show('未能保存更新任务，请在设置中重试');
+      return;
+    }
+    await _continueAcceptedUpdate(accepted);
+  }
 
   Future<void> retryAcceptedUpdate() => _runUpdateWork(() async {
     final accepted = _activeAcceptance;
@@ -444,9 +504,6 @@ class UpdateService extends ChangeNotifier {
       );
     } else {
       await _downloadWindows(accepted: accepted, restoring: restoring);
-      if (_windowsAutoInstallPending) {
-        await _installWindows(automatic: true);
-      }
     }
   }
 
@@ -503,12 +560,15 @@ class UpdateService extends ChangeNotifier {
     if (isAndroid) {
       await _downloadAndroid();
     } else {
-      await _downloadWindows();
+      final channel = _checkedChannel;
+      if (channel != null) {
+        await _acceptDownload(available!['build'] as int, channel);
+      }
     }
   });
 
   Future<void> _downloadWindows({
-    AcceptedUpdate? accepted,
+    required AcceptedUpdate accepted,
     bool restoring = false,
   }) async {
     progress = 0;
@@ -518,9 +578,7 @@ class UpdateService extends ChangeNotifier {
     var step = '读取更新目录';
     try {
       final updateRoot = root = await _root();
-      final nonce =
-          accepted?.jobId ??
-          '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 30)}';
+      final nonce = accepted.jobId;
       final manifestFile = await updateChild(
         updateRoot,
         'jobs/$nonce/manifest.json',
@@ -537,22 +595,8 @@ class UpdateService extends ChangeNotifier {
       final current = _installation;
       final floor = await _updateFloor(currentBuild + 1);
       step = '校验更新信息';
-      final channel = accepted == null
-          ? await _verifyEnvelope(
-              _checkedChannel ??
-                  await (await updateChild(
-                    updateRoot,
-                    'channel.json',
-                  )).readAsBytes(),
-              channel: true,
-              floor: floor,
-              platform: _platform,
-            )
-          : await _acceptedChannel(accepted, floor);
+      final channel = await _acceptedChannel(accepted, floor);
       final targetBuild = channel['build'] as int;
-      if (accepted == null && targetBuild != available?['build']) {
-        throw const FormatException('更新版本不匹配');
-      }
       available = channel;
 
       final descriptor = channel['manifest'] as Map<String, dynamic>;
@@ -577,7 +621,7 @@ class UpdateService extends ChangeNotifier {
       }
 
       step = '准备更新目录';
-      final stageName = '.weekglass-stage-$nonce';
+      final stageName = '${AppIdentity.windowsStagePrefix}$nonce';
       staging = Directory((await updateChild(current.parent, stageName)).path);
       await staging.create(recursive: true);
       await job.create(recursive: true);
@@ -639,10 +683,11 @@ class UpdateService extends ChangeNotifier {
       _stage = staging;
       _job = job;
       _manifestFile = manifestFile;
-      _windowsAutoInstallPending = accepted != null;
-      _show('更新已就绪，重启后完成安装');
+      _restartPromptPending =
+          await _secure.read(key: _laterKey) != '$targetBuild';
+      _show('更新已就绪，可重启安装');
     } catch (error) {
-      final resumable = accepted != null && _interruptedTransfer(error);
+      final resumable = _interruptedTransfer(error);
       // Only remove the exact staging folder created above, never the
       // installation, helper recovery directories, or resumable objects.
       if (!resumable && staging != null && !isUpdateLink(staging.path)) {
@@ -652,7 +697,7 @@ class UpdateService extends ChangeNotifier {
           // The damaged staging directory is not used for a new job.
         }
       }
-      if (accepted != null && root != null && !resumable) {
+      if (root != null && !resumable) {
         await _forgetAcceptance(root);
       }
       available = null;
@@ -669,8 +714,22 @@ class UpdateService extends ChangeNotifier {
     _stage = null;
     _job = null;
     _manifestFile = null;
-    _windowsAutoInstallPending = false;
+    _restartPromptPending = false;
   }
+
+  Future<void> deferWindowsRestart() => _runUpdateWork(() async {
+    if (isAndroid || !ready) return;
+    _restartPromptPending = false;
+    try {
+      await _secure.write(
+        key: _laterKey,
+        value: available!['build'].toString(),
+      );
+      _show('更新已就绪，可在这里重启安装');
+    } catch (_) {
+      _show('本次已推迟重启，下次打开时会再次提醒');
+    }
+  });
 
   /// A startup after package replacement can still see the previous app's
   /// download receipt. Resolve that receipt before considering any APK.
@@ -801,6 +860,10 @@ class UpdateService extends ChangeNotifier {
   /// Called by the planner when it has no modal or gesture in progress.
   /// Neither a failed handoff nor a cancelled system installer retries here.
   void resumePendingInstallation() {
+    if (isMac) {
+      _mac.resumeWhenReady();
+      return;
+    }
     if (busy) {
       _resumeWhenIdle = true;
       return;
@@ -811,8 +874,6 @@ class UpdateService extends ChangeNotifier {
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         unawaited(_runUpdateWork(() => _installAndroid(automatic: true)));
       }
-    } else if (_windowsAutoInstallPending && _automaticInstallAllowed) {
-      unawaited(_runUpdateWork(() => _installWindows(automatic: true)));
     }
   }
 
@@ -1173,10 +1234,10 @@ class UpdateService extends ChangeNotifier {
         _show('已打开 Android 安装器，请在系统界面确认');
       case AndroidInstallResult.deferred:
         _androidHandoffPending = true;
-        _show('更新已就绪，返回 WeekGlass 后自动打开安装器');
+        _show('更新已就绪，返回 ${AppBrand.name} 后自动打开安装器');
       case AndroidInstallResult.permissionRequired:
         needsInstallPermission = true;
-        _show('Android 需要授权 WeekGlass 安装更新');
+        _show('Android 需要授权 ${AppBrand.name} 安装更新');
     }
   }
 
@@ -1268,20 +1329,11 @@ class UpdateService extends ChangeNotifier {
   Future<void> install() =>
       _runUpdateWork(isAndroid ? _installAndroid : _installWindows);
 
-  bool _waitForWindowsPlanner(bool automatic) {
-    if (!automatic || _automaticInstallAllowed) return false;
-    _show('更新已就绪，当前操作完成后自动重启更新');
-    return true;
-  }
-
-  Future<void> _installWindows({bool automatic = false}) async {
+  // The restart dialog stays modal until verification and saving finish.
+  Future<void> _installWindows() async {
     final stage = _stage, job = _job, manifestFile = _manifestFile;
-    if (stage == null ||
-        job == null ||
-        manifestFile == null ||
-        _waitForWindowsPlanner(automatic)) {
-      return;
-    }
+    if (stage == null || job == null || manifestFile == null) return;
+    _restartPromptPending = false;
     _show('正在核对安装文件…');
     var quiesced = false;
     var stageVerified = false;
@@ -1298,10 +1350,12 @@ class UpdateService extends ChangeNotifier {
       stageVerified = true;
       step = '准备更新安装器';
       final current = _installation;
-      final helper = File(p.join(current.path, 'weekglass_updater.exe'));
+      final helper = File(
+        p.join(current.path, AppIdentity.windowsUpdaterExecutable),
+      );
       if (!await helper.exists()) throw const FileSystemException('缺少更新安装器');
       final copy = await helper.copy(
-        (await updateChild(job, 'weekglass_updater.exe')).path,
+        (await updateChild(job, AppIdentity.windowsUpdaterExecutable)).path,
       );
       final file = await updateChild(job, 'job.json');
       await file.writeAsString(
@@ -1316,22 +1370,13 @@ class UpdateService extends ChangeNotifier {
         }),
         flush: true,
       );
-      // Another dialog may have opened while the stage was verified.
-      if (_waitForWindowsPlanner(automatic)) return;
       step = '保存日程和设置';
-      _sealingWindowsInstall = automatic;
       _show('正在保存并重启…');
       quiesced = beforeInstall != null;
       await beforeInstall?.call();
-      if (_waitForWindowsPlanner(automatic)) {
-        if (quiesced) await afterInstallFailure?.call();
-        return;
-      }
       step = '启动更新安装器';
-      _windowsAutoInstallPending = false;
       await _launchWindowsUpdate(copy, file);
     } catch (_) {
-      _windowsAutoInstallPending = false;
       if (_activeAcceptance != null) {
         await _forgetAcceptance(job.parent.parent);
       }
@@ -1341,8 +1386,6 @@ class UpdateService extends ChangeNotifier {
       }
       _show('更新失败（$step），当前版本未改动');
       if (quiesced) await afterInstallFailure?.call();
-    } finally {
-      _sealingWindowsInstall = false;
     }
   }
 
@@ -1365,13 +1408,13 @@ class UpdateService extends ChangeNotifier {
   static Future<void> completeUpdateBoot(List<String> args) async {
     final all = [...args, ...launchArguments];
     final values = all
-        .where((x) => x.startsWith('--weekglass-update-job='))
+        .where((x) => x.startsWith(AppIdentity.windowsUpdateJobFlag))
         .toList();
     if (values.length != 1) return;
     try {
       final root = await instance._root();
       final file = File(
-        values.single.substring('--weekglass-update-job='.length),
+        values.single.substring(AppIdentity.windowsUpdateJobFlag.length),
       );
       final jobs = p.join(root.absolute.path, 'jobs');
       if (!p.isWithin(jobs, file.absolute.path) ||

@@ -25,7 +25,7 @@ void main() {
     );
     expect(
       html,
-      contains('<title>${const HtmlEscape().convert(title)} WeekGlass</title>'),
+      contains('<title>${const HtmlEscape().convert(title)} WeekGlacier</title>'),
     );
     expect(
       html,
@@ -73,7 +73,7 @@ void main() {
       bundle: MissingBrandBundle(),
     );
     expect(pages.success, contains('连接已完成'));
-    expect(pages.success, contains('返回 WeekGlass 继续'));
+    expect(pages.success, contains('返回 WeekGlacier 继续'));
     expect(pages.invalid, contains('连接未完成'));
     expect(pages.invalid, contains('重新发起连接'));
     expect(pages.success, contains('class="brand-fallback"'));

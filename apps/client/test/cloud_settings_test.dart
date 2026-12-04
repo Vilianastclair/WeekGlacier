@@ -47,7 +47,7 @@ void main() {
       );
       await _tap(tester, '打开');
       expect(find.text('云服务'), findsOneWidget);
-      expect(find.text('WeekGlass 云'), findsOneWidget);
+      expect(find.text('WeekGlacier 云'), findsOneWidget);
       expect(find.text('在浏览器中登录'), findsOneWidget);
       expect(tester.takeException(), isNull);
       expect(tester.widget(_cta), isA<CloudServiceButton>());

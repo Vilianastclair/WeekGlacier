@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import '../../app/app_identity.dart';
 import 'update_object_download.dart';
 
 class AndroidUpdateInfo {
@@ -92,7 +93,7 @@ String? androidPackageVerificationIssue(Object error) {
 class AndroidUpdateBridge {
   const AndroidUpdateBridge();
 
-  static const channel = MethodChannel('com.viliana.weekglass/updates');
+  static const channel = MethodChannel(AppIdentity.androidUpdatesChannel);
 
   Future<AndroidUpdateInfo> info() async {
     final value = await channel.invokeMapMethod<String, dynamic>('deviceInfo');

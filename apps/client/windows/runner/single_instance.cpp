@@ -1,8 +1,9 @@
 #include "single_instance.h"
 
+#include "brand_identity.h"
+
 SingleInstance::SingleInstance() {
-  mutex_ = CreateMutexW(nullptr, FALSE,
-                        L"Local\\Viliana.WeekGlass.SingleInstance.v1");
+  mutex_ = CreateMutexW(nullptr, FALSE, brand::kSingleInstanceMutex);
 }
 
 SingleInstance::~SingleInstance() {
@@ -11,8 +12,7 @@ SingleInstance::~SingleInstance() {
 }
 
 UINT SingleInstance::ActivationMessage() {
-  static const UINT message =
-      RegisterWindowMessageW(L"Viliana.WeekGlass.Activate.v1");
+  static const UINT message = RegisterWindowMessageW(brand::kActivateMessage);
   return message;
 }
 
@@ -28,7 +28,7 @@ bool SingleInstance::AcquireOrActivate() {
       return true;
     }
     if (result == WAIT_FAILED) return false;
-    if (HWND window = FindWindowW(kWeekGlassWindowClass, nullptr)) {
+    if (HWND window = FindWindowW(brand::kWindowClass, nullptr)) {
       DWORD process_id = 0;
       GetWindowThreadProcessId(window, &process_id);
       AllowSetForegroundWindow(process_id);

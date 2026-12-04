@@ -8,7 +8,10 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:weekglass_data/weekglass_data.dart';
 
+import '../features/cloud/cloud_auth_service.dart';
 import '../features/cloud/cloud_connection.dart';
+import 'app_identity.dart';
+import 'windows_data_migration.dart';
 
 class AppServices {
   const AppServices({
@@ -19,11 +22,23 @@ class AppServices {
 
   final EventRepository eventRepository;
   final String timeZoneId;
-  final CloudConnection cloud;
+  final CloudConnection? cloud;
 
-  static Future<AppServices> create() async {
-    final supportDirectory = await getApplicationSupportDirectory();
-    final databasePath = p.join(supportDirectory.path, 'weekglass.sqlite3');
+  static Future<AppServices> create({
+    Directory? dataDirectory,
+    CloudAuthService? cloudAuth,
+  }) async {
+    final supportDirectory =
+        dataDirectory ?? await getApplicationSupportDirectory();
+    if (Platform.isWindows && dataDirectory == null) {
+      await WindowsDataMigration.migrateIfNeeded(
+        targetSupportDir: supportDirectory,
+      );
+    }
+    final databasePath = p.join(
+      supportDirectory.path,
+      AppIdentity.databaseFileName,
+    );
 
     final factory = Platform.isWindows
         ? _createWindowsFactory()
@@ -46,7 +61,7 @@ class AppServices {
     return AppServices(
       eventRepository: repository,
       timeZoneId: timeZoneId,
-      cloud: CloudConnection(repository: repository),
+      cloud: CloudConnection(repository: repository, auth: cloudAuth),
     );
   }
 
