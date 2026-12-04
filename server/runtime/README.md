@@ -1,4 +1,4 @@
-# WeekGlass sync API
+# WeekGlacier sync API
 
 FastAPI and PostgreSQL implement account authorization, device management, atomic sync batches, incremental change feeds, cloud data export and entitlement checks.
 
@@ -32,16 +32,16 @@ curl -fL https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-x64.tar.gz \
   -o server/runtime/node-v24.22.3-linux-x64.tar.gz
 DOCKER_BUILDKIT=1 docker build --platform linux/amd64 \
   -f server/runtime/Dockerfile.hosted-waffo \
-  -t weekglass-api:hosted server
+  -t weekglacier-api:hosted server
 ```
 
 The Dockerfile checks the Node archive against the pinned release digest and installs the SDK from its lockfile. No configuration, credentials, database data, or build downloads belong in the source checkout's commits.
 
-For a Python-only image that installs dependencies from the local wheel cache, prepare the same locked wheels and run `DOCKER_BUILDKIT=1 docker build -f server/runtime/Dockerfile.offline -t weekglass-api:offline server`.
+For a Python-only image that installs dependencies from the local wheel cache, prepare the same locked wheels and run `DOCKER_BUILDKIT=1 docker build -f server/runtime/Dockerfile.offline -t weekglacier-api:offline server`.
 
 ### Configure the hosted service
 
-Use the database, persistent server identity, trusted HTTPS proxy, and API container configuration in the [server guide](../README.md). Set `WEEKGLASS_MODE=hosted` to enable the hosted account console. Route both `/account` and `/account/…` to the API on the same HTTPS origin, as shown in the [WeekGlass edge configuration](../../infra/weekglass/nginx.tls.conf). This console uses browser sessions; the app keeps using the native bearer-token API.
+Use the database, persistent server identity, trusted HTTPS proxy, and API container configuration in the [server guide](../README.md). Set `WEEKGLACIER_MODE=hosted` to enable the hosted account console. Route both `/account` and `/account/…` to the API on the same HTTPS origin, as shown in the [WeekGlacier edge configuration](../../infra/weekglass/nginx.tls.conf). This console uses browser sessions; the app keeps using the native bearer-token API.
 
 The console provides subscription purchase, orders, device and account security, and calendar export. Hosted upload, download and merge require an active entitlement. After a subscription expires, the export workflow can deliver one calendar file for that end of service; an interrupted download can retry the same export. Self-hosted sync does not depend on an official subscription.
 
@@ -49,10 +49,10 @@ Waffo Live additionally requires the official `https://cloud.viliana.cn` origin.
 
 The [Waffo overlay](../../infra/weekglass/compose.waffo-live.json) expects a base Compose file with an `api` service on a private network named `service`. It adds API egress for Waffo and SMTP without publishing another port. Keep deployment settings and secrets outside the source checkout. In the deployment directory:
 
-- Set `WEEKGLASS_WAFFO_LIVE_IMAGE` to the image built above. Use provider-issued `WEEKGLASS_WAFFO_LIVE_MERCHANT_ID`, `WEEKGLASS_WAFFO_LIVE_STORE_ID` and `WEEKGLASS_WAFFO_LIVE_PRODUCT_ID`. For the annual plan also set `WEEKGLASS_WAFFO_LIVE_ANNUAL_PRODUCT_ID`.
-- Mount the Waffo key at `secrets/waffo-live-private.pem` with access limited to the container's UID 10001 and authorized administrators. On the official host, preserve `WEEKGLASS_WAFFO_LIVE_ACCEPT_EVENTS=true` for signed payment and refund notifications. `WEEKGLASS_WAFFO_LIVE_ENABLED` controls new purchases; `WEEKGLASS_WAFFO_LIVE_ANNUAL_ENABLED` controls new annual purchases. Neither purchase switch disables settlement of orders already placed.
-- With the [SMTP overlay](../../infra/weekglass/compose.smtp.json), set `WEEKGLASS_SMTP_HOST` and `WEEKGLASS_SMTP_USER` to the transactional SMTP service and sender login. The default is implicit TLS on 465. For STARTTLS, set `WEEKGLASS_SMTP_TLS=starttls` and the provider's port (usually 587). If the From address differs from the login, set `WEEKGLASS_SMTP_FROM`. Put the SMTP password in the separate `secrets/weekglass_smtp_password` file with mode `0400` and owner UID 10001; never put it in an environment file.
-- Set `WEEKGLASS_EMAIL_SIGNUP_ENABLED=true` to accept new email-password registrations in hosted mode when registration is enabled. Registration sends no email. Verification and email-code recovery require a qualifying confirmed payment; they do not determine access to purchased sync.
+- Set `WEEKGLACIER_WAFFO_LIVE_IMAGE` to the image built above. Use provider-issued `WEEKGLACIER_WAFFO_LIVE_MERCHANT_ID`, `WEEKGLACIER_WAFFO_LIVE_STORE_ID` and `WEEKGLACIER_WAFFO_LIVE_PRODUCT_ID`. For the annual plan also set `WEEKGLACIER_WAFFO_LIVE_ANNUAL_PRODUCT_ID` (legacy `WEEKGLASS_*` env names remain accepted as fallbacks).
+- Mount the Waffo key at `secrets/waffo-live-private.pem` with access limited to the container's UID 10001 and authorized administrators. On the official host, preserve `WEEKGLACIER_WAFFO_LIVE_ACCEPT_EVENTS=true` for signed payment and refund notifications. `WEEKGLACIER_WAFFO_LIVE_ENABLED` controls new purchases; `WEEKGLACIER_WAFFO_LIVE_ANNUAL_ENABLED` controls new annual purchases. Neither purchase switch disables settlement of orders already placed.
+- With the [SMTP overlay](../../infra/weekglass/compose.smtp.json), set `WEEKGLACIER_SMTP_HOST` and `WEEKGLACIER_SMTP_USER` to the transactional SMTP service and sender login. The default is implicit TLS on 465. For STARTTLS, set `WEEKGLACIER_SMTP_TLS=starttls` and the provider's port (usually 587). If the From address differs from the login, set `WEEKGLACIER_SMTP_FROM`. Put the SMTP password in the separate `secrets/weekglass_smtp_password` file with mode `0400` and owner UID 10001; never put it in an environment file.
+- Set `WEEKGLACIER_EMAIL_SIGNUP_ENABLED=true` to accept new email-password registrations in hosted mode when registration is enabled. Registration sends no email. Verification and email-code recovery require a qualifying confirmed payment; they do not determine access to purchased sync.
 
 Run from the deployment directory, where `compose.yml` is the base file and `SOURCE` is the absolute path to the source checkout:
 

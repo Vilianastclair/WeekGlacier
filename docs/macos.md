@@ -1,6 +1,6 @@
-# WeekGlass macOS 开发与验收
+# WeekGlacier macOS 开发与验收
 
-macOS 从 Windows 正式源码 `v0.22.6` 开始，沿用桌面周历、日程规则、SQLite 数据和同步服务。正式入口是原生 `WeekGlass.app`，由 Swift 和 AppKit 创建窗口与菜单，Flutter 渲染周历。快捷操作使用 Command 键，SQLite 数据存放在应用沙盒。普通应用标识为 `com.viliana.weekglass`，工程最低目标 macOS 12.0。
+macOS 沿用桌面周历、日程规则、SQLite 数据和同步服务。正式入口是原生 `WeekGlacier.app`，由 Swift 和 AppKit 创建窗口与菜单，Flutter 渲染周历。快捷操作使用 Command 键，SQLite 数据存放在应用沙盒。应用标识为 `com.viliana.weekglacier`，工程最低目标 macOS 12.0。
 
 ## 在 Mac 上构建和验收
 
@@ -10,13 +10,13 @@ macOS 从 Windows 正式源码 `v0.22.6` 开始，沿用桌面周历、日程规
 bash tooling/scripts/test-macos.sh --package
 ```
 
-脚本用单独的沙盒启动同一个测试应用两次。从正常侧栏新建日程并保存，退出后再从 SQLite 打开日程，核对标题、备注、起止时间，并保存两张实际界面截图。测试使用独立数据和空的登录存储。随后用正常入口构建 `WeekGlass.app`，核对应用标识、版本和架构。调试包在 `apps/client/build/weekglass-macos/WeekGlass-macOS-debug.zip`，每次验收的日志和截图保存在同目录下的 `verification`。
+脚本用单独的沙盒启动同一个测试应用两次。从正常侧栏新建日程并保存，退出后再从 SQLite 打开日程，核对标题、备注、起止时间，并保存两张实际界面截图。测试使用独立数据和空的登录存储。随后用正常入口构建 `WeekGlacier.app`，核对应用标识、版本和架构。调试包在 `apps/client/build/weekglacier-macos/WeekGlacier-macOS-debug.zip`，每次验收的日志和截图保存在同目录下的 `verification`。
 
-只在没有现用 WeekGlass 数据的 macOS 登录环境加 `--verify-launch`。它会实际打开构建出的普通应用，等待原生窗口出现，最后仅关闭本次启动的实例。GitHub 私有验证仓库用 `ci/macos-validation-arm64` 运行 Apple Silicon 验收，用 `ci/macos-validation` 验收 Apple Silicon 和 Intel。测试脚本不发布安装包。
+只在没有现用 WeekGlacier 数据的 macOS 登录环境加 `--verify-launch`。它会实际打开构建出的普通应用，等待原生窗口出现，最后仅关闭本次启动的实例。GitHub 私有验证仓库用 `ci/macos-validation-arm64` 运行 Apple Silicon 验收，用 `ci/macos-validation` 验收 Apple Silicon 和 Intel。测试脚本不发布安装包。
 
 ## 下载与首次打开
 
-发行包从 WeekGlass 官网及 GitHub 下载，不进入 App Store。macOS 版不使用 Apple Developer ID 签名或公证，使用 WeekGlass 的独立代码签名证书。该证书用于应用与凭据服务互认。安装后先尝试打开 WeekGlass；若系统提示无法验证开发者，确认文件来自官方发行页，再按 [Apple 的说明](https://support.apple.com/zh-cn/102445) 到「系统设置 → 隐私与安全性」仅为 WeekGlass 选择「仍要打开」。
+发行包从 WeekGlacier 官网及 GitHub 下载，不进入 App Store。macOS 版不使用 Apple Developer ID 签名或公证，使用 WeekGlacier 的独立代码签名证书。该证书用于应用与凭据服务互认。安装后先尝试打开 WeekGlacier；若系统提示无法验证开发者，确认文件来自官方发行页，再按 [Apple 的说明](https://support.apple.com/zh-cn/102445) 到「系统设置 → 隐私与安全性」仅为 WeekGlacier 选择「仍要打开」。
 
 ## 功能范围
 

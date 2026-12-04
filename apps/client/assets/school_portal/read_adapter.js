@@ -1,4 +1,4 @@
-// Copyright (c) 2026 WeekGlass. Selector shapes follow YZune's MIT CourseAdapter.
+// Copyright (c) 2026 WeekGlacier. Selector shapes follow YZune's MIT CourseAdapter.
 // Project only the selected timetable; no full document, forms, external scripts
 // or traffic history are returned to the application.
 (async (origin, keys, term, readModel) => {

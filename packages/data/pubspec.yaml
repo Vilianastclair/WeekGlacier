@@ -1,5 +1,5 @@
 name: weekglass_data
-description: Local-first persistence adapters for Viliana's WeekGlass.
+description: Local-first persistence adapters for WeekGlacier.
 publish_to: none
 version: 0.1.0
 environment:

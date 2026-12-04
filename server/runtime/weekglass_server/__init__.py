@@ -1,1 +1,1 @@
-"""WeekGlass isolated synchronization service."""
+"""WeekGlacier isolated synchronization service."""
