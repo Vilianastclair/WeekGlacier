@@ -104,7 +104,7 @@ function handoffFixture(href, blocked = false) {
     addEventListener(name, callback) { listeners.set(name, callback); },
     click() { listeners.get('click')(); },
   };
-  const status = { textContent: '正在返回 WeekGlass 完成设备连接…' };
+  const status = { textContent: '正在返回 WeekGlacier 完成设备连接…' };
   const navigations = [];
   const window = clock();
   window.location = { replace(target) {

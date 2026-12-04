@@ -1,4 +1,4 @@
-"""WeekGlass-only account lifecycle; no dependency on the main site's accounts."""
+"""WeekGlacier-only account lifecycle; no dependency on the main site's accounts."""
 from __future__ import annotations
 
 import hmac
@@ -11,6 +11,7 @@ from psycopg.errors import UniqueViolation
 from starlette.concurrency import run_in_threadpool
 
 from . import auth, billing
+from .branding import BRAND_NAME
 from .db import connect
 from .protocol import body, problem
 from .settings import settings
@@ -99,10 +100,10 @@ def browser_action(request, action, form):
             if not settings.registration_enabled:
                 return rejected('此服务器暂未开放注册，请联系管理员。', 403)
             if auth.email_signup_uses_address():
-                return auth.html_response(form['csrf'], '请使用邮箱注册 WeekGlass 账号。', 400,
+                return auth.html_response(form['csrf'], f'请使用邮箱注册 {BRAND_NAME} 账号。', 400,
                                           action='email_register', email_login_enabled=True, portal=grant['portal'])
         if not valid_username and not email:
-            return rejected('请输入 WeekGlass 账号或已验证邮箱。' if action == 'recover' and email_login_enabled else
+            return rejected(f'请输入 {BRAND_NAME} 账号或已验证邮箱。' if action == 'recover' and email_login_enabled else
                             '账号需为 3–80 位英文字母、数字或 _.@+-。')
         minimum = 8 if action == 'recover' and email_login_enabled else 16
         if password != form['confirm_password'] or not minimum <= len(password) <= 1024:

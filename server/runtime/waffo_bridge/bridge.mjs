@@ -278,7 +278,7 @@ async function createCheckout(client, catalog, input, testMode) {
     // This REST field is supported and forwarded unchanged by SDK 0.28.
     priceSnapshot: { amount: input.amount, taxIncluded: true, taxCategory: testMode ? 'saas' : catalog.product.tax_category },
     orderMerchantExternalId: input.external_order_id,
-    metadata: { weekglass_product_id: input.product_id },
+    metadata: { weekglacier_product_id: input.product_id, weekglass_product_id: input.product_id },
     expiresInSeconds: SESSION_TTL_SECONDS,
     allowPromotionCodes: false,
     ...(!testMode ? { includePaymentMethods: ['wechat'],
@@ -400,12 +400,33 @@ function verifyEvent(sdk, input, storeId, mode, verifier) {
   const data = Object.fromEntries(Object.entries(WEBHOOK_FIELDS)
     .filter(([field, pattern]) => matches(event.data[field], pattern))
     .map(([field]) => [field, event.data[field]]));
-  const productId = event.data.orderMetadata?.weekglass_product_id;
-  if (matches(productId, PRODUCT_ID)) data.orderMetadata = { weekglass_product_id: productId };
+  const rawMeta = event.data.orderMetadata;
+  if (isObject(rawMeta)) {
+    const meta = {};
+    if (matches(rawMeta.weekglacier_product_id, PRODUCT_ID)) {
+      meta.weekglacier_product_id = rawMeta.weekglacier_product_id;
+    }
+    if (matches(rawMeta.weekglass_product_id, PRODUCT_ID)) {
+      meta.weekglass_product_id = rawMeta.weekglass_product_id;
+    }
+    if (meta.weekglacier_product_id && meta.weekglass_product_id &&
+        meta.weekglacier_product_id !== meta.weekglass_product_id) {
+      throw new BridgeError('invalid_webhook');
+    }
+    if (Object.keys(meta).length > 0) data.orderMetadata = meta;
+  }
   return { payload: {
     id: event.id, eventId: event.eventId, eventType: event.eventType,
     timestamp: event.timestamp, storeId, mode, data,
   } };
+}
+
+function readEnv(env, glacierKey, legacyKey) {
+  const value = env[glacierKey];
+  if (value !== undefined && value !== '') return value;
+  const legacy = env[legacyKey];
+  if (legacy !== undefined && legacy !== '') return legacy;
+  return value ?? legacy;
 }
 
 export async function runBridge(input, {
@@ -414,26 +435,28 @@ export async function runBridge(input, {
   verifyTestWebhook = (body, signature, sdk) => sdk.verifyWebhook(body, signature, { environment: 'test' }),
   verifyLiveWebhook = (body, signature, sdk) => sdk.verifyWebhook(body, signature, { environment: 'prod' }),
 } = {}) {
-  const mode = env.WEEKGLASS_WAFFO_MODE ?? 'test';
+  const mode = readEnv(env, 'WEEKGLACIER_WAFFO_MODE', 'WEEKGLASS_WAFFO_MODE') ?? 'test';
   const testMode = mode === 'test';
   let mayHaveSubmitted = false;
   try {
     requireThat(testMode || mode === 'prod', 'invalid_request');
     validateRequest(input, testMode);
-    const prefix = testMode ? 'WEEKGLASS_WAFFO_' : 'WEEKGLASS_WAFFO_LIVE_';
-    const storeId = env[`${prefix}STORE_ID`];
+    const glacierPrefix = testMode ? 'WEEKGLACIER_WAFFO_' : 'WEEKGLACIER_WAFFO_LIVE_';
+    const legacyPrefix = testMode ? 'WEEKGLASS_WAFFO_' : 'WEEKGLASS_WAFFO_LIVE_';
+    const envVar = (name) => readEnv(env, `${glacierPrefix}${name}`, `${legacyPrefix}${name}`);
+    const storeId = envVar('STORE_ID');
     requireThat(matches(storeId, STORE_ID), 'credentials_unavailable');
     const sdk = await loadSdk();
     if (input.op === 'verify_webhook') {
       return { ok: true, result: verifyEvent(sdk, input, storeId, mode, testMode ? verifyTestWebhook : verifyLiveWebhook) };
     }
-    const merchantId = env[`${prefix}MERCHANT_ID`];
+    const merchantId = envVar('MERCHANT_ID');
     requireThat(matches(merchantId, MERCHANT_ID), 'credentials_unavailable');
     if (!testMode && (input.op === 'catalog' || input.op === 'create_checkout')) {
-      const products = [env[`${prefix}PRODUCT_ID`], env[`${prefix}ANNUAL_PRODUCT_ID`]];
+      const products = [envVar('PRODUCT_ID'), envVar('ANNUAL_PRODUCT_ID')];
       requireThat(products.includes(input.product_id), 'catalog_product_unavailable');
     }
-    const privateKey = await readPrivateKey(env[`${prefix}PRIVATE_KEY_FILE`]);
+    const privateKey = await readPrivateKey(envVar('PRIVATE_KEY_FILE'));
     const request = transport(fetch, AbortSignal.timeout(8000));
     const client = new sdk.WaffoPancake({
       merchantId, privateKey, baseUrl: API_ORIGIN, fetch: request,

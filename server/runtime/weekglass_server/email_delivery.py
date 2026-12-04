@@ -1,6 +1,5 @@
-"""Send WeekGlass account codes through an explicitly configured SMTP service."""
+"""Send WeekGlacier account codes through an explicitly configured SMTP service."""
 
-import os
 import smtplib
 import ssl
 from contextlib import contextmanager
@@ -10,14 +9,10 @@ from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 from pathlib import Path
 
+from .branding import BRAND_NAME, EMAIL_DISPLAY_NAME, EMAIL_SUBJECTS, env
 
-_SUBJECTS = {
-    "login": "WeekGlass 登录验证码",
-    "reset": "WeekGlass 重设密码验证码",
-    "bind": "WeekGlass 邮箱验证码",
-    "change_old": "WeekGlass 验证原邮箱",
-    "change_new": "WeekGlass 验证新邮箱",
-}
+
+_SUBJECTS = EMAIL_SUBJECTS
 
 
 class DeliveryError(Exception):
@@ -35,19 +30,19 @@ class _SMTP:
 
 
 def _configuration() -> _SMTP | None:
-    host = os.getenv("WEEKGLASS_SMTP_HOST", "").strip()
-    user = os.getenv("WEEKGLASS_SMTP_USER", "").strip()
-    from_address = os.getenv("WEEKGLASS_SMTP_FROM", "").strip() or user
-    password_file = os.getenv("WEEKGLASS_SMTP_PASSWORD_FILE", "").strip()
-    tls = os.getenv("WEEKGLASS_SMTP_TLS", "implicit").strip()
+    host = (env("WEEKGLACIER_SMTP_HOST", "WEEKGLASS_SMTP_HOST", "") or "").strip()
+    user = (env("WEEKGLACIER_SMTP_USER", "WEEKGLASS_SMTP_USER", "") or "").strip()
+    from_address = (env("WEEKGLACIER_SMTP_FROM", "WEEKGLASS_SMTP_FROM", "") or "").strip() or user
+    password_file = (env("WEEKGLACIER_SMTP_PASSWORD_FILE", "WEEKGLASS_SMTP_PASSWORD_FILE", "") or "").strip()
+    tls = (env("WEEKGLACIER_SMTP_TLS", "WEEKGLASS_SMTP_TLS", "implicit") or "implicit").strip()
     if not host or not user or not password_file or tls not in ("implicit", "starttls"):
         return None
     try:
-        port = int(os.getenv("WEEKGLASS_SMTP_PORT", "465" if tls == "implicit" else "587"))
+        port = int(env("WEEKGLACIER_SMTP_PORT", "WEEKGLASS_SMTP_PORT", "465" if tls == "implicit" else "587"))
         if not 1 <= port <= 65535:
             return None
         password = Path(password_file).read_text(encoding="utf-8").rstrip("\r\n")
-        sender = Address(display_name="WeekGlass", addr_spec=from_address)
+        sender = Address(display_name=EMAIL_DISPLAY_NAME, addr_spec=from_address)
     except (OSError, ValueError):
         return None
     if not password or not sender.username or not sender.domain:
@@ -101,7 +96,7 @@ def send_code(email: str, purpose: str, code: str) -> None:
         message["Date"] = formatdate(usegmt=True)
         message["Message-ID"] = make_msgid(domain=config.sender.domain)
         message.set_content(
-            f"你的 WeekGlass 验证码是：{code}\n\n"
+            f"你的 {BRAND_NAME} 验证码是：{code}\n\n"
             "验证码 10 分钟内有效。请勿把验证码告诉任何人。"
             "如果不是你发起的请求，请忽略这封邮件。\n"
         )

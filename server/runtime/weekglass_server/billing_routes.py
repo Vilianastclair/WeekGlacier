@@ -12,6 +12,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from . import auth, billing, console_sessions
+from .branding import BRAND_NAME
 from .db import connect
 from .protocol import body, decode_token, encode_token, now, problem, stamp
 from .settings import request_origin, settings
@@ -156,7 +157,7 @@ if (ticket) {
     if (!response.ok) throw new Error();
     location.reload();
   }).catch(() => {
-    document.querySelector('p').textContent = '结账链接已失效。请返回 WeekGlass 重新打开订单。';
+    document.querySelector('p').textContent = '结账链接已失效。请返回 WeekGlacier 重新打开订单。';
   });
 }'''
 
@@ -229,7 +230,7 @@ def browser(request: Request, checkout_id: UUID):
         access = _checkout_access(conn, request, checkout_id, row)
         if access == 'mismatch':
             from .auth_styles import AUTH_STYLE
-            return _page('账号与订单不匹配', '此订单不属于目前登录的账号。请退出当前账号后，从 WeekGlass 重新打开订单。',
+            return _page('账号与订单不匹配', f'此订单不属于目前登录的账号。请退出当前账号后，从 {BRAND_NAME} 重新打开订单。',
                          actions='<a class="action-link" href="/account/orders">查看当前账号订单</a>',
                          style=AUTH_STYLE, status_code=403)
         if access and row and (label := _order_account_label(conn, row, access == 'account')):
@@ -240,29 +241,29 @@ def browser(request: Request, checkout_id: UUID):
                 return order_page(row, config, request.query_params.get('returned') == '1',
                                   verify_email=show_paid_email_action(conn, row, config), portal=portal, account_label=label)
             status = row['status']
-            message = {'paid': '付款已确认。请返回 WeekGlass 刷新权益。',
-                       'pending': '订单已保留，当前未接通在线收银。请返回 WeekGlass 查看订单。',
-                       'closed': '此订单已关闭。请返回 WeekGlass。', 'failed': '订单未付款。请返回 WeekGlass。',
-                       'refund_pending': '退款结果待确认。请返回 WeekGlass 查看订单。',
-                       'refunded': '退款已确认。请返回 WeekGlass 查看订单。'}.get(
-                           status, '付款结果待确认。请返回 WeekGlass 查看订单。')
+            message = {'paid': f'付款已确认。请返回 {BRAND_NAME} 刷新权益。',
+                       'pending': f'订单已保留，当前未接通在线收银。请返回 {BRAND_NAME} 查看订单。',
+                       'closed': f'此订单已关闭。请返回 {BRAND_NAME}。', 'failed': f'订单未付款。请返回 {BRAND_NAME}。',
+                       'refund_pending': f'退款结果待确认。请返回 {BRAND_NAME} 查看订单。',
+                       'refunded': f'退款已确认。请返回 {BRAND_NAME} 查看订单。'}.get(
+                           status, f'付款结果待确认。请返回 {BRAND_NAME} 查看订单。')
             # Readback stays passive if the payment adapter is unavailable.
             if portal:
                 from .auth_styles import AUTH_STYLE
-                return _page('WeekGlass 订单', message, style=AUTH_STYLE, account_label=label,
+                return _page(f'{BRAND_NAME} 订单', message, style=AUTH_STYLE, account_label=label,
                              actions='<a class="action-link" href="/account/orders">返回订单</a>')
-            return _page('WeekGlass 订单', message, script=_HANDOFF, account_label=label)
+            return _page(f'{BRAND_NAME} 订单', message, script=_HANDOFF, account_label=label)
     if not billing.checkout_available(request.app.state.billing):
         problem(503, 'billing_not_configured')
     config = request.app.state.billing
     if config.scope[0] in (billing.WAFFO_TEST_PROVIDER, billing.WAFFO_LIVE_PROVIDER):
         from .auth_styles import AUTH_STYLE
         if config.sandbox_origin:
-            return _page('正在核对测试订单', '请从 WeekGlass 打开有效的测试结账链接。', script=_HANDOFF,
+            return _page('正在核对测试订单', f'请从 {BRAND_NAME} 打开有效的测试结账链接。', script=_HANDOFF,
                          style=AUTH_STYLE, referrer_policy='same-origin')
-        return _page('正在打开订单', '请从 WeekGlass 打开有效的结账链接。', script=_HANDOFF,
+        return _page('正在打开订单', f'请从 {BRAND_NAME} 打开有效的结账链接。', script=_HANDOFF,
                      style=AUTH_STYLE, referrer_policy='same-origin')
-    return _page('正在核对订单', '请从 WeekGlass 打开有效的结账链接。', script=_HANDOFF)
+    return _page('正在核对订单', f'请从 {BRAND_NAME} 打开有效的结账链接。', script=_HANDOFF)
 
 
 @router.post('/checkout/{checkout_id}/handoff', include_in_schema=False)

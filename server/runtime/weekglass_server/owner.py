@@ -1,4 +1,4 @@
-"""Owner-only WeekGlass operations. Account changes and their audit entry commit together."""
+"""Owner-only WeekGlacier operations. Account changes and their audit entry commit together."""
 from datetime import datetime, timedelta
 import re
 import secrets
@@ -9,6 +9,7 @@ from psycopg.errors import UniqueViolation
 from psycopg.types.json import Jsonb
 
 from . import account, auth, billing, console_pages as shell, console_sessions as sessions, owner_pages as pages, waffo_runtime
+from .branding import BRAND_NAME, RECOVERY_KEY_SECRET_PATTERN
 from .console import _form_action, _form_data, _go, _profile, _read, _signed_out, _write_identity
 from .db import connect
 from .entitlements import entitlement, set_grant_until
@@ -56,7 +57,7 @@ def _owner_read(request, build):
             if not identity:
                 return _signed_out('admin')
             if not sessions.is_owner(conn, identity['account_id']):
-                auth.fail(403, 'owner_required', '只有 WeekGlass 所有者可以进入管理后台。')
+                auth.fail(403, 'owner_required', f'只有 {BRAND_NAME} 所有者可以进入管理后台。')
             return build(conn, identity, _profile(conn, identity))
     except HTTPException as exc:
         return shell.problem_page('无法打开管理后台', shell.error_message(exc.detail), status=exc.status_code,
@@ -158,16 +159,16 @@ def _prove_owner(conn, request, form):
     auth.checked_origin(request)
     current = sessions.identity(conn, request)
     if not current:
-        auth.fail(401, 'unauthenticated', '请先登录 WeekGlass 账号。')
+        auth.fail(401, 'unauthenticated', f'请先登录 {BRAND_NAME} 账号。')
     sessions.require_csrf(current, form['csrf'])
     if not sessions.is_owner(conn, current['account_id']):
-        auth.fail(403, 'owner_required', '只有 WeekGlass 所有者可以执行此操作。')
+        auth.fail(403, 'owner_required', f'只有 {BRAND_NAME} 所有者可以执行此操作。')
     auth.rate_limit(request, 'owner-admin-proof', 12, str(current['account_id']))
     sessions.lock_owner_changes(conn)
     identity = _write_identity(conn, request, form['csrf'])
     aid = identity['account_id']
     if not sessions.is_owner(conn, aid, lock=True):
-        auth.fail(403, 'owner_required', '只有 WeekGlass 所有者可以执行此操作。')
+        auth.fail(403, 'owner_required', f'只有 {BRAND_NAME} 所有者可以执行此操作。')
     credentials = conn.execute('SELECT * FROM auth_accounts WHERE account_id=%s', (aid,)).fetchone()
     if not auth.password_matches(credentials, form['current_password']):
         auth.fail(403, 'incorrect_password', '所有者密码不正确。')
@@ -180,7 +181,7 @@ def _reason(form, extras):
     if not 3 <= len(reason) <= 240 or any(ord(c) < 32 for c in reason):
         auth.fail(422, 'invalid_owner_reason', '请输入 3 至 240 字的理由，不填写密码或恢复码。')
     password = form['current_password']
-    if re.search(r'(?i:WG-)[A-Za-z0-9_-]{43}', reason) or password and password in reason:
+    if re.search(RECOVERY_KEY_SECRET_PATTERN, reason) or password and password in reason:
         auth.fail(422, 'owner_reason_contains_secret', '理由不能包含密码或恢复码。请改填工单编号或原因。')
     return reason
 

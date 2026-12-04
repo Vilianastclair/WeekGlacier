@@ -271,7 +271,7 @@ test('email recovery for eligible accounts posts only the inputs for each step',
   await capture(page, 'email-reset-mobile-light');
   await fill('#reset-finish-password', resetPasswordAtMinimum);
   await fill('#reset-finish-confirm', resetPasswordAtMinimum);
-  await next('保存新密码', '连接 WeekGlass', {
+  await next('保存新密码', '连接 WeekGlacier', {
     action:'email_reset_finish', password:resetPasswordAtMinimum, confirm_password:resetPasswordAtMinimum});
 });
 
@@ -378,7 +378,7 @@ test('legacy account and recovery remain reachable without mail or JavaScript', 
   await page.getByRole('alert').waitFor();
   await page.goto(origin + '/v1/auth/authorize?view=mail_off');
   await click(page, 'link', '忘记密码');
-  assert.equal(await page.locator('#recover').getByLabel('WeekGlass 账号或邮箱').getAttribute('maxlength'), '254');
+  assert.equal(await page.locator('#recover').getByLabel('WeekGlacier 账号或邮箱').getAttribute('maxlength'), '254');
   assert.equal(await page.locator('#recover-password').getAttribute('minlength'), '8');
   assert.equal(await page.locator('#recover-password').getAttribute('maxlength'), '1024');
   assert.match(await page.locator('#recover-password-help').innerText(), /原账号：至少 16 个字符/);
@@ -390,7 +390,7 @@ test('pending email uses the same password login form as usernames', async t => 
   await fit(page);
   await capture(page, 'pending-email-mobile-light');
   async function signIn(password) {
-    await page.locator('#login').getByLabel('WeekGlass 账号或邮箱', {exact:true}).fill(email);
+    await page.locator('#login').getByLabel('WeekGlacier 账号或邮箱', {exact:true}).fill(email);
     await page.locator('#login-password').fill(password);
     await click(page, 'button', '登录并连接');
   }

@@ -8,6 +8,7 @@ from fastapi.responses import HTMLResponse
 from . import billing, waffo_runtime
 from .account import visible_username
 from .auth_styles import AUTH_BRAND, CLOUD_SOURCE_URL
+from .branding import BRAND_NAME, EXPORT_FILENAME
 from .protocol import DEVICE_PLATFORM_LABELS
 from .web_theme import THEME_SCRIPT_SOURCE, THEME_STYLE_SOURCE, theme_head, theme_toggle
 
@@ -37,7 +38,7 @@ _TIERS = ((billing.MONTHLY_PLAN_ID, 30, waffo_runtime.MONTHLY_PRICE_MINOR),
           ('cloud-365d', 365, waffo_runtime.ANNUAL_PRICE_MINOR))
 
 LOGIN_MESSAGES = {'1': '密码已更新。请使用新密码登录。', 'email': '邮箱已更换。请用新邮箱重新登录。',
-                  'deleted': 'WeekGlass 云账号已删除。本机日历不受影响。'}
+                  'deleted': f'{BRAND_NAME} 云账号已删除。本机日历不受影响。'}
 ORDER_MESSAGES = {'closed': '未付款订单已关闭。'}
 SECURITY_MESSAGES = {'revoked': '其他网页登录和应用设备已退出。', 'device': '该设备已断开云同步。'}
 _ERRORS = {
@@ -127,9 +128,9 @@ def _shell(title, content, *, profile=None, csrf=None, section=None, script=Fals
       {theme_head()}<link rel="stylesheet" href="/account/assets/console.css?v=2">{js}</head><body>
       <a class="skip" href="#content">跳至主要内容</a><div class="wrap">
       <header class="top"><a class="brand" href="/account"><img src="{_MARK}" alt="" width="34" height="34">
-      <span>WeekGlass<small>账号控制台</small></span></a>{links}<div class="top-controls">{theme_toggle()}{logout}</div></header>
+      <span>{BRAND_NAME}<small>账号控制台</small></span></a>{links}<div class="top-controls">{theme_toggle()}{logout}</div></header>
       <main id="content">{content}</main>
-      <footer><span>WeekGlass</span><nav aria-label="服务链接"><a href="/">云同步首页</a><a href="/terms">服务条款</a><a href="/privacy">隐私说明</a><a href="{CLOUD_SOURCE_URL}">服务端源代码</a></nav></footer>
+      <footer><span>{BRAND_NAME}</span><nav aria-label="服务链接"><a href="/">云同步首页</a><a href="/terms">服务条款</a><a href="/privacy">隐私说明</a><a href="{CLOUD_SOURCE_URL}">服务端源代码</a></nav></footer>
       </div></body></html>''', status_code=status, headers={**_HEADER, **(headers or {})})
 
 
@@ -139,7 +140,7 @@ def _heading(kicker, title, description):
 
 
 def problem_page(title, message, *, href='/account', button='返回账号控制台', status=400, headers=None):
-    return _shell(title, f'<section class="sheet compact-sheet">{_heading("WeekGlass", title, message)}'
+    return _shell(title, f'<section class="sheet compact-sheet">{_heading(BRAND_NAME, title, message)}'
                   f'<a class="button primary" href="{href}">{button}</a></section>', status=status, headers=headers)
 
 
@@ -167,13 +168,13 @@ def _plan(tier, offer, csrf, blocked, is_active):
 
 def _calendar(rights, claim, csrf):
     if rights['sync_read']:
-        content = ('<p>下载云端日程的 WeekGlass JSON 文件。导出不会改变任何云端日程。</p>'
+        content = (f'<p>下载云端日程的 {BRAND_NAME} JSON 文件。导出不会改变任何云端日程。</p>'
                    f'<a class="button secondary" href="/account/calendar/download">{icon("download")}下载日程</a>')
     elif rights['export_allowed']:
         content = f'''<div data-export data-csrf="{e(csrf)}">
           <p data-export-intro>到期后可导出一次。下载中断可以重试，文件下载后请妥善保存。</p>
           <button class="button secondary" type="button" data-prepare>{icon('download')}导出云端日程</button>
-          <a class="button secondary" data-save download="weekglass-calendar.json" hidden>再次保存同一文件</a>
+          <a class="button secondary" data-save download="{EXPORT_FILENAME}" hidden>再次保存同一文件</a>
           <button class="button primary" type="button" data-confirm hidden>重试确认</button>
           <p data-export-status role="status" aria-live="polite"></p>
           <noscript><p>请启用浏览器脚本以检查文件是否完整。导出机会尚未使用。</p></noscript>
@@ -208,7 +209,7 @@ def overview(profile, csrf, rights, offers, pending, claim, devices, paid_mail):
     plans = ''.join(_plan(tier, matched.get(tier[0]), csrf,
                    pending and pending['plan_id'] != tier[0], active) for tier in _TIERS)
     content = f'''<section class="hero"><div class="hero-main"><div class="hero-orbits" aria-hidden="true"></div>
-        <div class="hero-copy"><p class="eyebrow">官方云服务</p><h1>WeekGlass 云同步</h1><p>{description}</p>
+        <div class="hero-copy"><p class="eyebrow">官方云服务</p><h1>{BRAND_NAME} 云同步</h1><p>{description}</p>
         <a class="button primary" href="#plans">{plan_link}{icon('arrow')}</a></div></div>
         <div class="hero-status sheet"><p class="eyebrow">当前状态</p><div class="status-line">
         <span class="round-cloud">{icon('cloud')}</span><h2>{_STATES[status]}</h2></div>
@@ -220,7 +221,7 @@ def overview(profile, csrf, rights, offers, pending, claim, devices, paid_mail):
         <div class="bottom-grid">{_calendar(rights, claim, csrf)}<section class="sheet mini"><span class="mini-icon">{icon('shield')}</span>
         <h2>账号与安全</h2><p class="wrap-text">{e(profile['verified_email'] or profile['pending_email'] or profile['username'])}</p>
         <a class="button secondary" href="/account/security">管理邮箱和设备{icon('arrow')}</a></section></div>'''
-    return _shell('WeekGlass 云同步', content, profile=profile, csrf=csrf, section='home', script=rights['export_allowed'] and not active)
+    return _shell(f'{BRAND_NAME} 云同步', content, profile=profile, csrf=csrf, section='home', script=rights['export_allowed'] and not active)
 
 
 def orders(profile, csrf, rows, notice):
@@ -242,7 +243,7 @@ def orders(profile, csrf, rows, notice):
         body.append('<div class="empty"><h2>还没有订单</h2><p>通过微信付款后，可以在这里查看到账情况和权益时段。</p>'
                     '<a class="button primary" href="/account#plans">查看方案</a></div>')
     content = _heading('微信单次购买', '订单', '查看订单状态、付款结果和已购买的有效期。') + _feedback(notice)
-    return _shell('WeekGlass 订单', content + '<section class="sheet list">' + ''.join(body) + '</section>',
+    return _shell(f'{BRAND_NAME} 订单', content + '<section class="sheet list">' + ''.join(body) + '</section>',
                   profile=profile, csrf=csrf, section='orders')
 
 
@@ -297,7 +298,7 @@ def security(profile, csrf, devices, paid, mail, notice):
                 _form('/account/security/password', csrf, '更改密码', fields=pw, kind='button primary')),
         _detail('生成恢复码', '恢复码可以重设密码。生成新恢复码会替换旧恢复码，请立即保存。',
                 _form('/account/security/recovery', csrf, '生成恢复码', fields=_password())),
-        _detail('退出其他登录', '断开全部 WeekGlass 应用设备和其他网页登录，保留此浏览器。',
+        _detail('退出其他登录', f'断开全部 {BRAND_NAME} 应用设备和其他网页登录，保留此浏览器。',
                 _form('/account/security/revoke', csrf, '退出其他登录', fields=_password())),
     ]
     connected = _device_rows(devices, '/account/security/device', csrf)
@@ -314,7 +315,7 @@ def security(profile, csrf, devices, paid, mail, notice):
       <section class="sheet mini"><span class="mini-icon">{icon('device')}</span><h2>已连接设备</h2>{connected}</section></div>
       <section class="sheet section settings-list"><h2>密码和会话</h2>{''.join(sensitive)}</section>
       <section class="sheet section settings-list"><h2>账号数据</h2>{deletion}</section>'''
-    return _shell('WeekGlass 安全设置', content, profile=profile, csrf=csrf, section='security')
+    return _shell(f'{BRAND_NAME} 安全设置', content, profile=profile, csrf=csrf, section='security')
 
 
 def recovery_key(profile, csrf, key):

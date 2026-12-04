@@ -265,7 +265,7 @@ def test_one_expired_export_retries_the_same_boundary_and_renews_its_allowance(c
     claim = export_request('prepare').json()['export_id']
     assert export_request(claim + '/complete', status=409).json()['code'] == 'export_not_transferred'
     downloaded = export_request(claim + '/download')
-    assert downloaded.headers['content-disposition'] == 'attachment; filename="weekglass-calendar.json"'
+    assert downloaded.headers['content-disposition'] == 'attachment; filename="weekglacier-calendar.json"'
     assert int(downloaded.headers['content-length']) == len(downloaded.content)
     assert downloaded.json()['records'][0]['event']['title'] == '一周 🗓️'
     validate('Export', downloaded.json())

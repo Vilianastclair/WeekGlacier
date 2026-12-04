@@ -128,7 +128,7 @@ test('checkout uses the official SDK to sign the test-product preflight and tax-
   assert.equal(requests[1].headers['X-Idempotency-Key'], `weekglass-test-checkout-${reference}`);
   assert.deepEqual(create, {
     productId: product, currency: 'CNY', priceSnapshot: { amount: '29.00', taxIncluded: true, taxCategory: 'saas' },
-    orderMerchantExternalId: reference, metadata: { weekglass_product_id: product },
+    orderMerchantExternalId: reference, metadata: { weekglacier_product_id: product, weekglass_product_id: product },
     expiresInSeconds: 900, allowPromotionCodes: false,
   });
 });
@@ -350,7 +350,7 @@ test('live checkout signs the approved CNY price and stable reference only after
   }
   assert.deepEqual(inspectSigned(create, '/v1/actions/checkout/create-session'), {
     productId: product, currency: 'CNY', priceSnapshot: { amount: '1.00', taxIncluded: true, taxCategory: 'saas' },
-    orderMerchantExternalId: reference, metadata: { weekglass_product_id: product },
+    orderMerchantExternalId: reference, metadata: { weekglacier_product_id: product, weekglass_product_id: product },
     expiresInSeconds: 900, allowPromotionCodes: false, includePaymentMethods: ['wechat'],
     successUrl: `https://cloud.viliana.cn/v1/billing/checkout/${reference}?returned=1`, language: 'zh-Hans',
   });
@@ -372,7 +372,7 @@ test('annual checkout requires the separately configured SKU and forwards its ex
   const create = inspectSigned(mock.requests[3], '/v1/actions/checkout/create-session');
   assert.deepEqual(create.priceSnapshot, { amount: '9.99', taxIncluded: true, taxCategory: 'saas' });
   assert.equal(create.productId, annualProduct);
-  assert.deepEqual(create.metadata, { weekglass_product_id: annualProduct });
+  assert.deepEqual(create.metadata, { weekglacier_product_id: annualProduct, weekglass_product_id: annualProduct });
   assert.deepEqual(create.includePaymentMethods, ['wechat']);
 });
 
@@ -461,4 +461,20 @@ test('live verification pins production verification mode and rejects a key over
     env: { ...verificationEnv, WAFFO_WEBHOOK_PROD_PUBLIC_KEY: keys.publicKey.export({ type: 'spki', format: 'pem' }) } });
   assert.deepEqual(JSON.parse(withOverride.stdout), { ok: false, error: 'webhook_key_override_forbidden' });
   assert.equal(withOverride.stderr, '');
+});
+
+test('webhook verification accepts weekglacier_product_id, dual keys, and rejects conflicting product keys', async () => {
+  const verifyLiveWebhook = (body, signature, sdk) => sdk.verifyWebhook(body, signature, {
+    environment: 'prod', publicKey: keys.publicKey.export({ type: 'spki', format: 'pem' }),
+  });
+  const verificationEnv = { WEEKGLACIER_WAFFO_MODE: 'prod', WEEKGLACIER_WAFFO_LIVE_STORE_ID: store };
+  const base = { id: payment, eventId: payment, eventType: 'order.completed', timestamp: recorded,
+    storeId: store, mode: 'prod', data: { orderId: id('ORD'), paymentId: payment, orderStatus: 'completed',
+      paymentStatus: 'succeeded', currency: 'CNY', chargedAmount: '1.00', orderMerchantExternalId: reference } };
+  const glacierOnly = { ...base, data: { ...base.data, orderMetadata: { weekglacier_product_id: product } } };
+  const dual = { ...base, data: { ...base.data, orderMetadata: { weekglacier_product_id: product, weekglass_product_id: product } } };
+  const conflicting = { ...base, data: { ...base.data, orderMetadata: { weekglacier_product_id: product, weekglass_product_id: annualProduct } } };
+  assert.deepEqual(await runBridge(webhook(glacierOnly), { env: verificationEnv, verifyLiveWebhook }), { ok: true, result: { payload: glacierOnly } });
+  assert.deepEqual(await runBridge(webhook(dual), { env: verificationEnv, verifyLiveWebhook }), { ok: true, result: { payload: dual } });
+  assert.deepEqual(await runBridge(webhook(conflicting), { env: verificationEnv, verifyLiveWebhook }), { ok: false, error: 'invalid_webhook' });
 });

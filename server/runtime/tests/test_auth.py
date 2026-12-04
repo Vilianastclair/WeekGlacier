@@ -84,7 +84,7 @@ def test_login_reveal_is_csp_hashed_and_account_scope_is_clear():
     assert 'img-src data:;' in response.headers['content-security-policy']
     assert 'type="password"' in html and 'hidden data-password-toggle' in html
     assert 'section-weekglass username' in html
-    assert '独立的 WeekGlass 账号' in html and '主网站及学校账号分开' in html
+    assert '独立的 WeekGlacier 账号' in html and '主网站及学校账号分开' in html
     # Toggling is progressive enhancement; all forms still submit without JS.
     assert 'method="post" action="/v1/auth/authorize"' in html
     assert 'data-auth-form' in html and 'data-submit-status' in html
@@ -92,7 +92,7 @@ def test_login_reveal_is_csp_hashed_and_account_scope_is_clear():
     assert '服务端源代码' not in html
 
 
-@pytest.mark.parametrize(('action', 'title'), [('login', '登录 WeekGlass'), ('register', '创建 WeekGlass 账号'),
+@pytest.mark.parametrize(('action', 'title'), [('login', '登录 WeekGlacier'), ('register', '创建 WeekGlacier 账号'),
                                              ('recover', '找回密码')])
 def test_portal_auth_retains_account_scope_without_source_download(action, title, monkeypatch):
     monkeypatch.setattr(settings, 'registration_enabled', True)
@@ -110,7 +110,7 @@ def test_expired_page_has_no_credential_fields_or_automatic_retry():
     response = auth.html_response('', status=403, expired=True)
     html = response.body.decode()
     assert response.status_code == 403
-    assert '授权页面已失效' in html and '回到 WeekGlass 点击重新连接' in html
+    assert '授权页面已失效' in html and '回到 WeekGlacier 点击重新连接' in html
     assert '<form' not in html and '<input' not in html
     assert 'http-equiv="refresh"' not in html
     assert response.headers['cache-control'] == 'no-store'
@@ -335,7 +335,7 @@ def assert_expired_page(response):
     assert response.headers['content-type'].startswith('text/html')
     assert response.headers['x-weekglass-error'] == 'invalid_csrf'
     assert '授权页面已失效' in response.text
-    assert '回到 WeekGlass 点击重新连接' in response.text
+    assert '回到 WeekGlacier 点击重新连接' in response.text
     assert '<form' not in response.text and '<input' not in response.text
     assert 'location' not in response.headers
     assert response.headers['cache-control'] == 'no-store'

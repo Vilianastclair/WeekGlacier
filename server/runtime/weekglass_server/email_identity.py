@@ -19,6 +19,7 @@ from fastapi.responses import RedirectResponse
 
 from . import auth, billing, email_delivery
 from .account import revoke_sessions
+from .branding import BRAND_NAME
 from .db import connect
 from .settings import settings
 
@@ -266,12 +267,12 @@ async def _deliver(email, purpose, code):
     # Never queue behind a stalled provider or take one of the shared worker
     # tokens used by health, auth, billing and sync. A user can resend later.
     if not _smtp_slots.acquire(blocking=False):
-        _logger.warning('WeekGlass email delivery capacity exhausted')
+        _logger.warning('WeekGlacier email delivery capacity exhausted')
         return
     try:
         await anyio.to_thread.run_sync(email_delivery.send_code, email, purpose, code, limiter=_smtp_threads)
     except email_delivery.DeliveryError:
-        _logger.warning('WeekGlass email challenge delivery failed (%s)', purpose)
+        _logger.warning('WeekGlacier email challenge delivery failed (%s)', purpose)
     finally:
         _smtp_slots.release()
 
@@ -589,7 +590,7 @@ def _verify(conn, request, grant, cookie, csrf, flow, code):
               pending_email=NULL,pending_login_key=NULL,
               credential_version=credential_version+1 WHERE account_id=%s''', (flow.email, flow.account_id))
     except UniqueViolation:
-        return _end_flow(conn, grant, csrf, message='此邮箱已用于其他 WeekGlass 账号，请换一个邮箱。')
+        return _end_flow(conn, grant, csrf, message=f'此邮箱已用于其他 {BRAND_NAME} 账号，请换一个邮箱。')
     if flow.action == 'email_bind_verify':
         if grant['management_only']:
             from .console_sessions import refresh_credential

@@ -4,10 +4,12 @@ from datetime import datetime
 from uuid import UUID
 
 from .billing import VerifiedEvent, WAFFO_LIVE_PROVIDER, WAFFO_TEST_PROVIDER
+from .branding import LEGACY_WAFFO_PRODUCT_METADATA_KEY, WAFFO_PRODUCT_METADATA_KEY, WAFFO_PRODUCT_METADATA_KEYS
 
 
 PROVIDER = WAFFO_TEST_PROVIDER
-PRODUCT_METADATA_KEY = 'weekglass_product_id'
+PRODUCT_METADATA_KEY = WAFFO_PRODUCT_METADATA_KEY
+LEGACY_PRODUCT_METADATA_KEY = LEGACY_WAFFO_PRODUCT_METADATA_KEY
 _CNY_DISPLAY = re.compile(r'([0-9]{1,8})(?:\.([0-9]{1,2}))?')
 _UTC_TIMESTAMP = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:Z|\+00:00)')
 
@@ -33,7 +35,7 @@ def _minor_units(data: dict, key: str) -> int:
 
 def normalize_event(payload: dict, merchant_id: str, store_id: str, products: tuple[str, ...], *,
                     mode: str = 'test') -> VerifiedEvent | None:
-    """Accept only this store's WeekGlass checkout scope after signature verification."""
+    """Accept only this store's WeekGlacier checkout scope after signature verification."""
     if mode not in ('test', 'prod'):
         raise ValueError('Invalid Waffo scope')
     if not isinstance(payload, dict):
@@ -51,12 +53,16 @@ def normalize_event(payload: dict, merchant_id: str, store_id: str, products: tu
     if not isinstance(data, dict):
         raise ValueError('Invalid Waffo data')
     # Waffo does not expose a product ID in this webhook. Merchant checkout metadata is echoed here.
+    # Accept both weekglacier_product_id and legacy weekglass_product_id; reject conflicting values.
     metadata = data.get('orderMetadata', {})
     if not isinstance(metadata, dict):
         raise ValueError('Invalid Waffo orderMetadata')
-    if PRODUCT_METADATA_KEY not in metadata:
+    matched_products = [_text(metadata, key) for key in WAFFO_PRODUCT_METADATA_KEYS if key in metadata]
+    if not matched_products:
         return None
-    product_id = _text(metadata, PRODUCT_METADATA_KEY)
+    if len(set(matched_products)) != 1:
+        raise ValueError('Invalid Waffo orderMetadata')
+    product_id = matched_products[0]
     if product_id not in products:
         return None
 
