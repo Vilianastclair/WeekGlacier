@@ -18,7 +18,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 class UpdatesTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix='weekglass-update-test-')
+        self.tmp = tempfile.TemporaryDirectory(prefix='weekglacier-update-test-')
         self.root = Path(self.tmp.name)
         self.base, self.target, self.store = (self.root / s for s in ['base', 'target', 'store'])
         self.base.mkdir()
@@ -177,6 +177,34 @@ class UpdatesTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Base changed'):
                 self.apply()
         self.assertFalse((self.root / 'result').exists())
+
+    def test_product_weekglacier_enforced_and_legacy_weekglass_rejected(self):
+        self.assertEqual(self.payload['product'], 'weekglacier')
+        legacy_payload = copy.deepcopy(self.payload)
+        legacy_payload['product'] = 'weekglass'
+        with self.assertRaises(ValueError):
+            wg.verify(wg.envelope(legacy_payload, self.key), self.public)
+
+    def test_android_enforces_weekglacier_apk_and_rejects_weekglass_apk(self):
+        apk = self.root / 'candidate.apk'
+        apk.write_bytes(b'fake apk payload' * 64)
+        android_store = self.root / 'android-store'
+        signed, payload = wg.build(apk, [], android_store, self.key, '1.0.0', 1, platform='android-arm64')
+        self.assertEqual(payload['product'], 'weekglacier')
+        self.assertEqual(payload['files'][0]['path'], 'weekglacier.apk')
+        verified = wg.verify(signed, self.public, platform='android-arm64')
+        self.assertEqual(verified['files'][0]['path'], 'weekglacier.apk')
+
+        bad_payload = copy.deepcopy(payload)
+        bad_payload['files'][0]['path'] = 'weekglass.apk'
+        with self.assertRaises(ValueError):
+            wg.verify(wg.envelope(bad_payload, self.key), self.public, platform='android-arm64')
+
+        legacy_dir = self.root / 'legacy-android-dir'
+        legacy_dir.mkdir()
+        (legacy_dir / 'weekglass.apk').write_bytes(b'legacy apk')
+        with self.assertRaises(ValueError):
+            wg.release_inventory(legacy_dir, 'android-arm64')
 
 
 if __name__ == '__main__':

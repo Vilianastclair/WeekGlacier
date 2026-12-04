@@ -16,7 +16,15 @@ import sys
 import tarfile
 import tempfile
 
-ROOT=Path('/srv/weekglass-publication/updates/v1')
+ROOT = Path('/srv/weekglass/updates/weekglacier/v1')
+WINDOWS_ROOT = Path('/srv/weekglass/updates/weekglacier/v1')
+WINDOWS_HEAD = 'channels/windows-x64/stable.json'
+WINDOWS_MANIFESTS = 'manifests/windows-x64/stable/'
+WINDOWS_ACTIONS = ('windows-release-preflight', 'windows-release-inventory',
+                   'windows-release-activate', 'windows-release-renew')
+action = sys.argv[1]
+if action in WINDOWS_ACTIONS:
+    ROOT = WINDOWS_ROOT
 PLATFORM = r'(windows-x64|android-arm64)'
 CHANNEL = re.compile(r'^channels/' + PLATFORM + r'/(stable|preview)\.json$')
 PATTERN = re.compile(r'^(objects/[a-f0-9]{2}/[a-f0-9]{64}|manifests/' + PLATFORM +
@@ -78,13 +86,14 @@ def references(head_name, head_data, reader):
     platform, channel = head_name.split('/')[1], head_name.split('/')[2][:-5]
     manifest = head['manifest']
     name = 'manifests/{}/{}/{}/{}.json'.format(platform, channel, head['build'], manifest['sha256'])
-    if (head['platform'] != platform or head['channel'] != channel or manifest['path'] != name):
+    if (head.get('kind') != 'weekglacier-channel' or head.get('product') != 'weekglacier'
+            or head['platform'] != platform or head['channel'] != channel or manifest['path'] != name):
         raise ValueError('Invalid channel/manifest relationship')
     manifest_data = reader(name)
     if len(manifest_data) != manifest['size'] or hashlib.sha256(manifest_data).hexdigest() != manifest['sha256']:
         raise ValueError('Channel/manifest integrity mismatch')
     document = payload(manifest_data)
-    if any(document[key] != head[key] for key in ('build', 'version', 'platform', 'channel')):
+    if document.get('product') != 'weekglacier' or any(document[key] != head[key] for key in ('build', 'version', 'platform', 'channel')):
         raise ValueError('Channel/manifest release mismatch')
     result = {head_name: {'sha256': hashlib.sha256(head_data).hexdigest(), 'size': len(head_data)},
               name: {'sha256': manifest['sha256'], 'size': manifest['size']}}
@@ -141,14 +150,29 @@ def snapshot():
     return {'files': files, 'documents': documents, 'keep': keep, 'snapshot_sha256': state, 'unknown': sorted(unknown)}
 
 
-def upload():
+def upload(windows_release=False, renewal=False):
     stage = Path(tempfile.mkdtemp(prefix='.incoming-', dir=str(ROOT)))
     try:
         with tarfile.open(fileobj=sys.stdin.buffer, mode='r|') as tar:
             first = tar.next()
             if first is None or first.name != 'INDEX.json' or first.size > 4 * 1024 ** 2 or not first.isfile():
                 raise ValueError('Missing index')
-            index = valid_index(json.load(tar.extractfile(first)))
+            request = json.load(tar.extractfile(first))
+            if windows_release:
+                if set(request) != {'files', 'expected_head'}:
+                    raise ValueError('Invalid Windows release request')
+                expected = valid_index({WINDOWS_HEAD: request['expected_head']})[WINDOWS_HEAD]
+                index = valid_index(request['files'])
+                if WINDOWS_HEAD not in index or any(
+                        name != WINDOWS_HEAD and not name.startswith(('objects/', WINDOWS_MANIFESTS))
+                        for name in index):
+                    raise ValueError('Windows release may only change the Windows stable channel')
+                if renewal and (len(index) != 2 or not any(name.startswith(WINDOWS_MANIFESTS) for name in index)):
+                    raise ValueError('Windows renewal may only upload the stable head and manifest')
+                if descriptor(child(WINDOWS_HEAD)) != expected:
+                    raise ValueError('Windows stable channel changed before publication')
+            else:
+                index = valid_index(request)
             amount = sum(item['size'] for item in index.values())
             if amount > 2 * 1024 ** 3:
                 raise ValueError('Publication too large')
@@ -184,10 +208,27 @@ def upload():
                 new = payload(staged[name].read_bytes())
                 if dest.exists():
                     old = payload(dest.read_bytes())
-                    if (new['build'] < old['build'] or new['generated_at'] < old['generated_at'] or
+                    if renewal:
+                        dates = {'generated_at', 'expires_at'}
+                        def without_dates(doc, additionally=()):
+                            return {k: v for k, v in doc.items() if k not in dates.union(additionally)}
+                        if (without_dates(old, ('manifest',)) != without_dates(new, ('manifest',))
+                                or new['generated_at'] <= old['generated_at']
+                                or new['expires_at'] <= old['expires_at']):
+                            raise ValueError('Windows renewal may only extend a live release')
+                        old_manifest = payload(child(old['manifest']['path']).read_bytes())
+                        new_manifest = payload(available(new['manifest']['path']).read_bytes())
+                        if without_dates(old_manifest) != without_dates(new_manifest):
+                            raise ValueError('Windows renewal may not modify the live payload')
+                    elif windows_release and new['build'] <= old['build']:
+                        raise ValueError('Windows stable publication must advance the build')
+                    if (new['build'] < old['build'] or
+                            (not windows_release and new['generated_at'] < old['generated_at']) or
                             (new['build'] == old['build'] and new['version'] != old['version'])):
                         raise ValueError('Channel rollback')
                 refs = references(name, staged[name].read_bytes(), lambda key: available(key).read_bytes())
+                if windows_release and set(index) - set(refs):
+                    raise ValueError('Windows release contains unreferenced files')
                 for key, expected in refs.items():
                     if descriptor(available(key)) != expected:
                         raise ValueError('Referenced content missing or corrupt')
@@ -238,16 +279,37 @@ def prune(request):
             'retained_files': len(keep), 'remote_verified': True}
 
 
-for root in [Path('/srv'), Path('/srv/weekglass-publication'), Path('/srv/weekglass-publication/updates'), ROOT]:
+for root in [Path('/srv')] + list(ROOT.parents)[:3][::-1] + [ROOT]:
     if root.is_symlink():
         raise ValueError('Publication root cannot be a symlink')
 if not ROOT.is_dir():
-    raise ValueError('Provision WeekGlass update root first')
-action = sys.argv[1]
-if action == 'inventory':
+    raise ValueError('Provision WeekGlacier update root first')
+if action == 'windows-release-preflight':
+    lock = ROOT / '.publish.lock'
+    paths = [ROOT, child(WINDOWS_HEAD).parent, child(WINDOWS_MANIFESTS.rstrip('/') + '/1/' + 'a' * 64 + '.json').parent.parent]
+    objects = ROOT / 'objects'
+    paths.append(objects)
+    paths.extend(objects.iterdir())
+    if (not lock.is_file() or lock.is_symlink() or not os.access(str(lock), os.R_OK)
+            or any(not path.is_dir() or path.is_symlink() or not os.access(str(path), os.W_OK | os.X_OK) for path in paths)):
+        raise ValueError('The SSH identity cannot write the Windows release scope with the existing lock')
+    if shutil.disk_usage(str(ROOT)).free < 6 * 1024 ** 3:
+        raise ValueError('Preserve host free-space reserve')
+    print(json.dumps({'scope': WINDOWS_HEAD, 'head': descriptor(child(WINDOWS_HEAD))}))
+elif action in ('inventory', 'windows-release-inventory'):
     index = valid_index(json.load(sys.stdin))
+    if action == 'windows-release-inventory' and any(
+            name != WINDOWS_HEAD and not name.startswith(('objects/', WINDOWS_MANIFESTS)) for name in index):
+        raise ValueError('Invalid Windows release inventory')
     missing = [name for name, item in index.items() if not child(name).is_file() or descriptor(child(name)) != item]
     print(json.dumps({'missing': missing}))
+elif action in ('windows-release-activate', 'windows-release-renew'):
+    lock = ROOT / '.publish.lock'
+    if not lock.is_file() or lock.is_symlink():
+        raise ValueError('The established WeekGlacier release lock is missing')
+    with lock.open('rb') as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        print(json.dumps(upload(windows_release=True, renewal=action == 'windows-release-renew')))
 elif action in ('upload', 'snapshot', 'prune'):
     with (ROOT / '.publish.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)

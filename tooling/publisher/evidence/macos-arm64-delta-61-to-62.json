@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "private_repo": "Vilianastclair/WeekGlass-macOS-validation",
+  "native_delta_run": 45826925403,
+  "native_receiver_run": 45827949820,
+  "ordinary_package_run": 45790371273,
+  "generation": {
+    "schema": 1,
+    "arch": "arm64",
+    "source": {
+      "version": "0.22.12",
+      "build": 61,
+      "asset": {
+        "name": "WeekGlass-macOS-arm64-0.22.12.dmg",
+        "bytes": 52279260,
+        "digest": "sha256:0d38894a332d8f36c2121d4cc233f3085d15e62cb8ddfbd5d354ab4177455cf2"
+      }
+    },
+    "target": {
+      "version": "0.22.13",
+      "build": 62,
+      "asset": {
+        "name": "WeekGlass-private-arm64-0.22.13.dmg",
+        "bytes": 52279521,
+        "digest": "sha256:65b0830f70c32845d29de9bc05dbab31d2ead7eaa06dc85ea51ff8ddbe4098f4"
+      }
+    },
+    "tool": "Sparkle 2.10.1 BinaryDelta",
+    "format": 4,
+    "delta": {
+      "name": "WeekGlass-macOS-arm64-61-to-62.delta",
+      "bytes": 51326,
+      "digest": "sha256:768ee778c94bf9719dba14a8bdb71c54e640c73af0402cc29960b6037d54556c"
+    },
+    "target_cdhash": "de66e650ec7c8567eae7a617586b603775c00ad1",
+    "reconstruction_verified": true,
+    "status": "delta"
+  },
+  "receiver": {
+    "old_pid": 3435,
+    "new_pid": 3462,
+    "source_build": 61,
+    "installed_build": 62,
+    "same_bundle_path": true,
+    "authorization_ui_seen": false
+  },
+  "private_server_gets": {
+    "run": "45827949820",
+    "dmg": [],
+    "delta": [
+      {
+        "status": 200,
+        "body_bytes": 51326
+      }
+    ]
+  },
+  "scope": "Candidate 62 privately served to one fresh standard macOS arm64 runner only. Public channels remained at build 61."
+}

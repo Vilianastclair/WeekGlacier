@@ -31,10 +31,10 @@ def verified_plan(snapshot, public, verification, now=None):
     checks = []
     reports = [verification] if isinstance(verification, dict) else verification
     for report in reports:
-        if (report.get('schema') != 1 or report.get('kind') != 'weekglass-public-download-verification' or
+        if (report.get('schema') != 1 or report.get('kind') != 'weekglacier-public-download-verification' or
                 report.get('verified') is not True or report.get('key_id') != key_id or
                 not wg.parse_time(report['checked_at']) <= now < wg.parse_time(report['checked_at']) + timedelta(hours=24) or
-                report.get('origin') not in ('https://cloud.viliana.cn/updates/v1/', 'https://cloud.viliana.cn:8443/updates/v1/')):
+                report.get('origin') not in ('https://cloud.viliana.cn/updates/weekglacier/v1/', 'https://cloud.viliana.cn:8443/updates/weekglacier/v1/')):
             raise ValueError('A recent pinned-key public download verification is required')
         checks.extend(report.get('channels', []))
     if snapshot.get('unknown'):

@@ -25,6 +25,9 @@ MAX_FILE = 256 * 1024 * 1024
 MAX_TOTAL = 2 * 1024 * 1024 * 1024
 MAX_MANIFEST = 4 * 1024 * 1024
 MAX_FILES = 5000
+PRODUCT = 'weekglacier'
+CHANNEL_KIND = 'weekglacier-channel'
+ANDROID_APK_NAME = 'weekglacier.apk'
 PLATFORMS = ('windows-x64', 'android-arm64')
 SHA = re.compile(r'^[0-9a-f]{64}$')
 RESERVED = re.compile(r'^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)', re.I)
@@ -103,15 +106,15 @@ def release_inventory(root: Path, platform: str) -> dict[str, dict]:
     if platform == 'android-arm64' and root.is_file():
         if root.is_symlink() or root.suffix.lower() != '.apk' or not 0 < root.stat().st_size <= MAX_FILE:
             raise ValueError('A bounded regular APK is required')
-        return {'weekglass.apk': {'sha256': digest(root.read_bytes()), 'size': root.stat().st_size}}
+        return {ANDROID_APK_NAME: {'sha256': digest(root.read_bytes()), 'size': root.stat().st_size}}
     result = inventory(root)
-    if platform == 'android-arm64' and result and set(result) != {'weekglass.apk'}:
-        raise ValueError('Android release must contain only weekglass.apk')
+    if platform == 'android-arm64' and result and set(result) != {ANDROID_APK_NAME}:
+        raise ValueError(f'Android release must contain only {ANDROID_APK_NAME}')
     return result
 
 
 def release_file(root: Path, relative: str, platform: str) -> Path:
-    if platform == 'android-arm64' and root.is_file() and relative == 'weekglass.apk':
+    if platform == 'android-arm64' and root.is_file() and relative == ANDROID_APK_NAME:
         if root.is_symlink():
             raise ValueError('APK cannot be a link')
         return root
@@ -201,7 +204,7 @@ def build(target: Path, bases: list[Path], store: Path, key: Ed25519PrivateKey,
                 entry['patches'].append({**put(store, patch, 'bsdiff4'),
                     'base_sha256': source['sha256'], 'base_size': source['size']})
         files.append(entry)
-    payload = {'schema': 1, 'product': 'weekglass', 'platform': platform,
+    payload = {'schema': 1, 'product': PRODUCT, 'platform': platform,
         'channel': channel, 'version': version, 'build': build_number,
         'min_updater': 1, 'generated_at': timestamp(now),
         'expires_at': timestamp(now + timedelta(days=30)), 'files': files}
@@ -223,7 +226,7 @@ def verify(data: bytes, public: Ed25519PublicKey, platform: str = 'windows-x64',
     public.verify(base64.b64decode(outer['signature'], validate=True), raw)
     payload = json.loads(raw)
     now = now or utcnow()
-    if (payload['schema'] != 1 or payload['product'] != 'weekglass' or
+    if (payload['schema'] != 1 or payload['product'] != PRODUCT or
         payload['platform'] != platform or payload['channel'] != channel or
         type(payload['build']) is not int or payload['build'] < max(1, floor) or
         payload['min_updater'] != 1 or not isinstance(payload.get('version'), str) or not payload['version']):
@@ -256,7 +259,7 @@ def verify(data: bytes, public: Ed25519PublicKey, platform: str = 'windows-x64',
             if (patch['encoding'] != 'bsdiff4' or not SHA.fullmatch(patch['base_sha256']) or
                     type(patch['base_size']) is not int or not 0 <= patch['base_size'] <= MAX_FILE):
                 raise ValueError('Invalid patch descriptor')
-    if platform == 'android-arm64' and (len(files) != 1 or files[0]['path'] != 'weekglass.apk' or
+    if platform == 'android-arm64' and (len(files) != 1 or files[0]['path'] != ANDROID_APK_NAME or
             files[0]['full']['encoding'] != 'raw' or files[0]['full']['sha256'] != files[0]['sha256'] or
             files[0]['full']['size'] != files[0]['size'] or files[0]['size'] <= 0):
         raise ValueError('Android manifest must identify one complete raw APK')

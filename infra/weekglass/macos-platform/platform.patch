@@ -1,0 +1,93 @@
+diff --git a/server/contracts/sync-v1.openapi.json b/server/contracts/sync-v1.openapi.json
+index bbcbfd2..1d58672 100644
+--- a/server/contracts/sync-v1.openapi.json
++++ b/server/contracts/sync-v1.openapi.json
+@@ -2993,7 +2993,8 @@
+             "type": "string",
+             "enum": [
+               "windows",
+-              "android"
++              "android",
++              "macos"
+             ]
+           },
+           "app_version": {
+diff --git a/server/runtime/weekglass_server/auth.py b/server/runtime/weekglass_server/auth.py
+index 6ef6e50..fcb05f3 100644
+--- a/server/runtime/weekglass_server/auth.py
++++ b/server/runtime/weekglass_server/auth.py
+@@ -27,7 +27,7 @@ from starlette.concurrency import run_in_threadpool
+ from . import email_delivery
+ from .db import connect
+ from .settings import settings, request_origin
+-from .protocol import body as validated_body
++from .protocol import DEVICE_PLATFORM_LABELS, body as validated_body
+ from .auth_pages import page, FORM_SCRIPT_SOURCE, HANDOFF_SCRIPT_SOURCE
+ from .migrations import migrate_auth
+ from .web_theme import THEME_SCRIPT_SOURCE
+@@ -728,7 +728,9 @@ async def update_device(device_id: str, request: Request, identity=Depends(get_i
+     body = await validated_body(request, 'DeviceInput')
+     if not isinstance(body, dict) or set(body) != {'device_id','display_name','platform','app_version'}:
+         fail(400, 'invalid_request', '设备信息不完整。')
+-    if body['device_id'] != device_id or not isinstance(body['display_name'], str) or not 1 <= len(body['display_name']) <= 80 or body['platform'] not in ('windows','android') or not isinstance(body['app_version'], str) or len(body['app_version']) > 40:
++    if (body['device_id'] != device_id or not isinstance(body['display_name'], str)
++            or not 1 <= len(body['display_name']) <= 80 or body['platform'] not in DEVICE_PLATFORM_LABELS
++            or not isinstance(body['app_version'], str) or len(body['app_version']) > 40):
+         fail(400, 'invalid_request', '设备信息无效。')
+     return await run_in_threadpool(_update_device, device_id, body, identity)
+ 
+diff --git a/server/runtime/weekglass_server/console_pages.py b/server/runtime/weekglass_server/console_pages.py
+index bcdacb0..3ef1716 100644
+--- a/server/runtime/weekglass_server/console_pages.py
++++ b/server/runtime/weekglass_server/console_pages.py
+@@ -8,6 +8,7 @@ from fastapi.responses import HTMLResponse
+ from . import billing, waffo_runtime
+ from .account import visible_username
+ from .auth_styles import AUTH_BRAND, CLOUD_SOURCE_URL
++from .protocol import DEVICE_PLATFORM_LABELS
+ from .web_theme import THEME_SCRIPT_SOURCE, THEME_STYLE_SOURCE, theme_head, theme_toggle
+ 
+ _MARK = AUTH_BRAND.split('src="', 1)[1].split('"', 1)[0]
+@@ -276,7 +277,7 @@ def _device_rows(devices, path, csrf, *, admin=False, may_disconnect=True):
+         controls = (f'<details class="device-action"><summary>断开</summary>'
+                     + _form(path, csrf, '确认断开', data=data, fields=_password()) + '</details>') if may_disconnect else ''
+         rows.append(f'''<div class="device-row"><div><strong>{e(dev['display_name'])}</strong>
+-          <p>{'Android' if dev['platform'] == 'android' else 'Windows'}　上次连接 {date(dev['last_seen_at'], time=True)}</p></div>
++          <p>{DEVICE_PLATFORM_LABELS.get(dev['platform'], '其他设备')}　上次连接 {date(dev['last_seen_at'], time=True)}</p></div>
+           {controls}</div>''')
+     return ''.join(rows) or '<p class="empty-line">还没有已连接的设备。</p>'
+ 
+diff --git a/server/runtime/weekglass_server/owner_pages.py b/server/runtime/weekglass_server/owner_pages.py
+index 522ef2e..997c0cb 100644
+--- a/server/runtime/weekglass_server/owner_pages.py
++++ b/server/runtime/weekglass_server/owner_pages.py
+@@ -4,7 +4,7 @@ from urllib.parse import urlencode
+ from . import billing
+ from .console_pages import (_CN as CN, _ORDERS, _STATES, _feedback, _form, _heading, _password, _shell,
+                             _status, amount, date, e)
+-from .protocol import now, stamp
++from .protocol import DEVICE_PLATFORM_LABELS, now, stamp
+ 
+ ACTIONS = {
+     'suspend': '暂停账号', 'resume': '恢复登录', 'revoke_devices': '退出所有会话', 'revoke_device': '断开应用设备',
+@@ -246,7 +246,7 @@ def _devices(target, csrf, devices):
+         connected = not dev['revoked_at']
+         status = _status('已连接', 'success') if connected else _status('已断开')
+         title = e(dev['display_name'])
+-        meta = ('Android' if dev['platform'] == 'android' else 'Windows') + (
++        meta = DEVICE_PLATFORM_LABELS.get(dev['platform'], '其他设备') + (
+             f' {e(dev["app_version"])}' if dev['app_version'] else '')
+         when = '上次登记 ' + date(dev['last_seen_at'], time=True)
+         if not connected:
+diff --git a/server/runtime/weekglass_server/protocol.py b/server/runtime/weekglass_server/protocol.py
+index 4da311c..64f6ef2 100644
+--- a/server/runtime/weekglass_server/protocol.py
++++ b/server/runtime/weekglass_server/protocol.py
+@@ -11,6 +11,7 @@ from .settings import settings
+ 
+ SPEC = json.loads((Path(__file__).resolve().parents[2] / 'contracts/sync-v1.openapi.json').read_text(encoding='utf-8'))
+ LIMITS = {name: value['const'] for name, value in SPEC['components']['schemas']['Limits']['properties'].items()}
++DEVICE_PLATFORM_LABELS = {'windows': 'Windows', 'android': 'Android', 'macos': 'macOS'}
+ 
+ 
+ def now():

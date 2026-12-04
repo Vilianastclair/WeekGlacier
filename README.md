@@ -48,6 +48,8 @@ flutter test
 - **Windows**：准备 Python 3.9 以上版本、[指定的 JDK 17](docs/product/wakeup-engine-runtime.md) 和 Visual Studio 的 C++ 桌面开发工具（含 ATL、CMake 和 Windows SDK），开启开发人员模式。运行 `flutter build windows --release`。[构建 EXE 安装包](tooling/windows-installer/README.md)。
 - **Android**：准备 JDK 17、Android SDK 36 和 NDK 28.2.13676358。运行 `flutter build apk --release --target-platform android-arm64`。
 
+维护者发布正式版本时使用[发布脚本](docs/发布维护.md)。
+
 <a name="support"></a>
 
 ## 支持 WeekGlass

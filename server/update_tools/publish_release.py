@@ -20,7 +20,7 @@ import weekglass_updates as wg
 
 
 def publish_release(store, public, bases, report_path, host='weekglass-update-host', origin=verify_http.PUBLIC_ORIGIN, dry_run=False):
-    report = {'schema': 1, 'kind': 'weekglass-release-publication', 'started_at': wg.timestamp(wg.utcnow()),
+    report = {'schema': 1, 'kind': 'weekglacier-release-publication', 'started_at': wg.timestamp(wg.utcnow()),
               'dry_run': dry_run, 'completed': False, 'stage': 'upload'}
     def save():
         wg.write_atomic(report_path, json.dumps(report, ensure_ascii=False, indent=2).encode())
