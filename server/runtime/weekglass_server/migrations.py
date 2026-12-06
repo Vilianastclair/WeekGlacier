@@ -16,6 +16,7 @@ def migrate_auth(conn):
     migrate_paid_email_identity(conn)
     migrate_account_console(conn)
     migrate_owner_console(conn)
+    migrate_owner_power_actions(conn)
 
 
 def migrate_account_console(conn):
@@ -93,6 +94,21 @@ def migrate_owner_console(conn):
         occurred_at timestamptz NOT NULL DEFAULT now()
       );
       CREATE INDEX web_owner_operations_time ON web_owner_operations(occurred_at DESC,action_id DESC);
+    ''')
+    conn.execute('INSERT INTO schema_migrations(migration_id) VALUES (%s)', (name,))
+
+
+def migrate_owner_power_actions(conn):
+    name = '20261206_owner_power_actions_v1'
+    if conn.execute('SELECT 1 FROM schema_migrations WHERE migration_id=%s', (name,)).fetchone():
+        return
+    conn.execute('''
+      ALTER TABLE web_owner_operations
+        DROP CONSTRAINT IF EXISTS web_owner_operations_action_check,
+        ADD CONSTRAINT web_owner_operations_action_check CHECK (action IN (
+          'suspend','resume','revoke_devices','revoke_device','change_grant','quick_grant','revoke_grant',
+          'revoke_session','create_account','issue_recovery','set_password','verify_pending_email',
+          'set_email','clear_email','reset_export','delete_account','close_order','reconcile_order'));
     ''')
     conn.execute('INSERT INTO schema_migrations(migration_id) VALUES (%s)', (name,))
 

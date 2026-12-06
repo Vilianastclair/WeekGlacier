@@ -128,6 +128,8 @@ def _reason(form, required, *, optional=(), default='后台操作'):
     reason = form.get('reason', '').strip()
     if not reason:
         return default
+    if len(reason) < 3:
+        reason = f'{default}：{reason}'
     if len(reason) > 240 or any(ord(c) < 32 for c in reason):
         auth.fail(422, 'invalid_owner_reason', '操作备注最多 240 字，且不能包含控制字符。')
     if re.search(RECOVERY_KEY_SECRET_PATTERN, reason):
@@ -236,11 +238,14 @@ def _create_user(request, form):
             pw = initial_password or secrets.token_urlsafe(32)
             # Use the standard Argon2id hasher; allow >=8 chars when admin sets an initial password.
             aid = auth.insert_account(conn, username, secrets.token_urlsafe(32), recovery_hash=auth.hashed(key))
-            if initial_password:
-                pw_hash = auth._hash_password(initial_password, 8, 128)
-                conn.execute('UPDATE auth_accounts SET password_hash=%s,legacy_login=%s WHERE account_id=%s',
-                             (pw_hash, not bool(email), aid))
-            if email:
+            pw_hash = auth._hash_password(initial_password, 8, 128) if initial_password else None
+            if pw_hash and email:
+                conn.execute('''UPDATE auth_accounts SET password_hash=%s,verified_email=%s,email_verified_at=now(),
+                  pending_email=NULL,pending_login_key=NULL,legacy_login=false WHERE account_id=%s''',
+                  (pw_hash, email, aid))
+            elif pw_hash:
+                conn.execute('UPDATE auth_accounts SET password_hash=%s WHERE account_id=%s', (pw_hash, aid))
+            elif email:
                 conn.execute('''UPDATE auth_accounts SET verified_email=%s,email_verified_at=now(),
                   pending_email=NULL,pending_login_key=NULL,legacy_login=false WHERE account_id=%s''', (email, aid))
             grant_until = None
@@ -471,7 +476,7 @@ def _update_user(request, form, aid):
             before = {'verified_email': credentials['verified_email'], 'pending_email': credentials['pending_email']}
             auth.lock_account(conn, aid)
             conn.execute('''UPDATE auth_accounts SET verified_email=NULL,email_verified_at=NULL,
-              pending_email=NULL,pending_login_key=NULL WHERE account_id=%s''', (aid,))
+              pending_email=NULL,pending_login_key=NULL,legacy_login=true WHERE account_id=%s''', (aid,))
             after = {'verified_email': None, 'pending_email': None}
         elif action == 'reset_export':
             deleted = conn.execute('DELETE FROM calendar_export_claims WHERE account_id=%s RETURNING export_id',
