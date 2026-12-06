@@ -138,6 +138,25 @@ def test_canceled_order_closes_only_after_known_cashier_expiry_with_no_succeeded
     )
 
 
+def test_expired_abandoned_or_failed_live_orders_close_after_grace_window(adapter, order, result, monkeypatch):
+    expired = TIME - timedelta(minutes=6)
+    expired_order = {**order, 'provider_checkout_expires_at': expired}
+    # 1. Abandoned checkout (Waffo never created an order) closes after grace window.
+    stub_query(monkeypatch, None)
+    assert adapter.query_events({**order, 'provider_checkout_expires_at': TIME - timedelta(minutes=2)}) == []
+    ev, = adapter.query_events(expired_order)
+    assert (ev.kind, ev.event_id, ev.amount_minor) == ('payment_closed', 'query:expired:' + str(CHECKOUT), 100)
+    # 2. Expired pending order with only failed payments closes after grace window.
+    result['status'] = 'pending'
+    result['payments'][0]['status'] = 'failed'
+    stub_query(monkeypatch, result)
+    ev2, = adapter.query_events(expired_order)
+    assert (ev2.kind, ev2.event_id, ev2.external_id) == ('payment_closed', 'query:expired:' + PROVIDER_ORDER, PROVIDER_ORDER)
+    # 3. Still-pending payment attempt does NOT close prematurely.
+    result['payments'][0]['status'] = 'pending'
+    assert adapter.query_events(expired_order) == []
+
+
 def test_query_with_already_refunded_payment_waits_for_verified_ledger_evidence(adapter, order, result, monkeypatch):
     payment = result['payments'][0]
     payment['refund_status'] = 'refunded'

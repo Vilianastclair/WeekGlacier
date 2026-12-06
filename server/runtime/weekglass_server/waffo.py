@@ -22,6 +22,7 @@ _BRIDGE = Path(__file__).resolve().parents[1] / 'waffo_bridge/bridge.mjs'
 _MONEY = re.compile(r'[0-9]{1,8}(?:\.[0-9]{1,2})?')
 _SHORT_ID = re.compile(r'(MER|STO|PROD|ORD|PAY|REF|RFD)_[A-Za-z0-9]{22}')
 _LIVE_SESSION_ID = re.compile(r'cs_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}')
+_EXPIRED_GRACE = timedelta(minutes=5)
 LOGGER = logging.getLogger(__name__)
 
 
@@ -257,23 +258,34 @@ class WaffoLive(_Waffo):
         self._check_order(order)
         try:
             result = self._query_order(order)
-            if result is None:
-                return []
             expected = order['amount_minor']
+            expires = order.get('provider_checkout_expires_at')
+            scope = dict(related_id=order['checkout_id'], amount_minor=expected, currency='CNY',
+                         provider_product_id=self._order_product_id(order), **self._scope)
+            if result is None:
+                # Abandoned checkout: Waffo never created an order and the cashier session has
+                # expired past the grace window. Close locally so the buyer can start a fresh order.
+                if expires and expires + _EXPIRED_GRACE <= now() and not order['paid_at']:
+                    return [VerifiedEvent('query:expired:' + str(order['checkout_id']), 'payment_closed',
+                                          external_id='expired:' + str(order['checkout_id']),
+                                          occurred_at=expires, **scope)]
+                return []
             order_id = result['provider_order_id']
             if not _live_identifier(order_id, 'ORD'):
                 raise ValueError()
-            scope = dict(related_id=order['checkout_id'], amount_minor=expected, currency='CNY',
-                         provider_product_id=self._order_product_id(order), **self._scope)
             payments = result['payments']
             if result['status'] == 'pending':
+                # Checkout expired past the grace window and every payment attempt already failed/canceled.
+                if (expires and expires + _EXPIRED_GRACE <= now() and not order['paid_at']
+                        and all(payment['status'] in ('failed', 'canceled') for payment in payments)):
+                    return [VerifiedEvent('query:expired:' + order_id, 'payment_closed', external_id=order_id,
+                                          occurred_at=instant(result['created_at']), **scope)]
                 return []
             if result['status'] == 'canceled':
                 if any(payment['status'] not in ('failed', 'canceled') for payment in payments):
                     raise ValueError()
                 # The cashier can offer a replacement session with the same order
                 # reference until the original expiry. A canceled attempt alone is insufficient.
-                expires = order.get('provider_checkout_expires_at')
                 if not expires or expires > now() or order['paid_at']:
                     return []
                 return [VerifiedEvent('query:closed:' + order_id, 'payment_closed', external_id=order_id,

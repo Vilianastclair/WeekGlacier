@@ -80,13 +80,12 @@ def test_owner_can_extend_and_remove_own_gift_while_stale_and_failed_writes_roll
     target = f'/account/admin/users/{aid}'
     token = csrf(client.get(target))
     tokens = tokens_for(client, operator)
-    assert '设置或延长赠送' in client.get(target).text
+    assert '一键快捷赠送' in client.get(target).text and '所有者密码' not in client.get(target).text
     distant = future(1100)
     recovery = account_service.recovery_key()
-    for detail in ('误贴恢复码 '+recovery, '误贴密码 '+password):
-        blocked = owner_submit(client, target, token, 'change_grant', password, expected='', until=distant, reason=detail)
-        assert blocked.status_code == 422 and recovery not in blocked.text and password not in blocked.text
-    created = owner_submit(client, target, token, 'change_grant', password, expected='', until=distant,
+    blocked = owner_submit(client, target, token, 'change_grant', expected='', until=distant, reason='误贴恢复码 '+recovery)
+    assert blocked.status_code == 422 and recovery not in blocked.text
+    created = owner_submit(client, target, token, 'change_grant', expected='', until=distant,
                            reason='自用长期赠送测试')
     assert created.status_code == 303 and '赠送权益已更新' in client.get(created.headers['location']).text
     with connect() as conn:
@@ -221,17 +220,11 @@ def test_owner_order_uses_channel_evidence_and_gift_never_rewrites_paid_period(o
         attach_web_session(browser, aid)
         target = f'/account/admin/orders/{oid}'
         order = browser.get(target)
-        assert order.status_code == 200 and '核对当前订单' in order.text
-        assert '退款及渠道事件' in order.text and '关闭未提交订单' not in order.text
+        assert order.status_code == 200 and '立即向 Waffo 查单' in order.text
+        assert '退款及渠道事件' in order.text and '关闭未付订单' not in order.text
         assert oid in browser.get('/account/admin/orders?state=in_flight').text
         token = csrf(order)
         assert owner_submit(browser, target, token, 'close_order', expected='processing').status_code == 409
-        paused = owner_submit(browser, target, token, 'reconcile_order', expected='processing')
-        assert paused.status_code == 303 and 'notice=not_due' in paused.headers['location']
-        assert not official.adapter.queries
-        with connect() as conn:
-            conn.execute('''UPDATE billing_orders SET provider_last_check_at=now()-interval '2 minutes',
-              provider_next_check_at=now()+interval '1 day' WHERE checkout_id=%s''', (oid,))
         with monkeypatch.context() as fault:
             def unavailable(_row):
                 raise BridgeError('synthetic link outage')
@@ -241,7 +234,6 @@ def test_owner_order_uses_channel_evidence_and_gift_never_rewrites_paid_period(o
         with connect() as conn:
             order_before = conn.execute('SELECT status,paid_at FROM billing_orders WHERE checkout_id=%s', (oid,)).fetchone()
             assert order_before == {'status': 'processing', 'paid_at': None}
-            conn.execute('UPDATE billing_orders SET provider_last_check_at=now()-interval \'2 minutes\' WHERE checkout_id=%s', (oid,))
         official.adapter.queried_events[UUID(oid)] = [official.adapter.event('payment_paid', oid)]
         checked = owner_submit(browser, target, token, 'reconcile_order', expected='processing')
         assert checked.status_code == 303 and 'notice=checked' in checked.headers['location']

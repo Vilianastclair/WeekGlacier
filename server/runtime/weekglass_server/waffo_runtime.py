@@ -83,23 +83,77 @@ def reconcile_one(config, checkout_id=None):
     return _reconcile(config, checkout_id) != 'not_due'
 
 
-def reconcile_for_operator(config, checkout_id):
-    """Allow a manual check of a submitted order after the shared cooldown."""
-    return _reconcile(config, checkout_id, operator=True)
+def reconcile_for_operator(config, checkout_id, *, force=True):
+    """Allow an immediate manual check of a submitted order."""
+    return _reconcile(config, checkout_id, operator=True, force=force)
 
 
-def _reconcile(config, checkout_id, *, operator=False):
+def reconcile_expired_orders(config, limit=25):
+    """Reconcile all expired in-flight orders so abandoned checkouts close cleanly."""
+    if not config or config.scope[0] != billing.WAFFO_LIVE_PROVIDER:
+        return {'checked': 0, 'closed': 0, 'paid': 0, 'failed': 0}
+    with connect() as conn:
+        ids = [row['checkout_id'] for row in conn.execute("""SELECT checkout_id FROM billing_orders
+          WHERE provider=%s AND merchant_id=%s AND app_id=%s
+            AND status IN ('submitting','processing')
+            AND provider_checkout_expires_at IS NOT NULL
+            AND provider_checkout_expires_at<=%s
+          ORDER BY created_at LIMIT %s""", (*config.scope, now() - timedelta(minutes=5), limit)).fetchall()]
+    stats = {'checked': 0, 'closed': 0, 'paid': 0, 'failed': 0}
+    for oid in ids:
+        outcome = _reconcile(config, oid, operator=True, force=True)
+        stats['checked'] += 1
+        if outcome in ('unavailable', 'unverified'):
+            stats['failed'] += 1
+            continue
+        with connect() as conn:
+            status = conn.execute('SELECT status FROM billing_orders WHERE checkout_id=%s', (oid,)).fetchone()['status']
+        if status in ('closed', 'failed'):
+            stats['closed'] += 1
+        elif status == 'paid':
+            stats['paid'] += 1
+    return stats
+
+
+def live_diagnostics(config):
+    """Run an on-demand read-only live check against Waffo catalog & keys."""
+    if not config or config.scope[0] != billing.WAFFO_LIVE_PROVIDER:
+        return {'ok': False, 'summary': 'Waffo Live 未启用或当前非官方托管模式。'}
+    adapter = config.adapter
+    parts = []
+    ok = True
+    for label, pid, expected in (
+        ('30 天月付', adapter.product_id, MONTHLY_PRICE_MINOR),
+        ('365 天年付', adapter.annual_product_id, ANNUAL_PRICE_MINOR),
+    ):
+        if not pid:
+            continue
+        try:
+            actual = adapter.catalog_amount(pid)
+            if actual == expected:
+                parts.append(f'{label} ¥{actual // 100}.{actual % 100:02d} 正常')
+            else:
+                ok = False
+                parts.append(f'{label} 价格不一致（线上 {actual} 分，预期 {expected} 分）')
+        except (BridgeError, ValueError, OSError) as exc:
+            ok = False
+            parts.append(f'{label} 检测失败（{exc}）')
+    return {'ok': ok, 'summary': '；'.join(parts) if parts else '未配置任何商品。'}
+
+
+def _reconcile(config, checkout_id, *, operator=False, force=False):
     instant = now()
     with connect() as conn:
         row = conn.execute("""SELECT * FROM billing_orders
           WHERE provider=%s AND merchant_id=%s AND app_id=%s
-            AND status IN ('submitting','processing') AND provider_next_check_at IS NOT NULL
-            AND (provider_next_check_at<=%s OR (%s AND status='processing'
+            AND status IN ('submitting','processing')
+            AND (provider_next_check_at IS NOT NULL OR %s)
+            AND (%s OR provider_next_check_at<=%s OR (%s AND status='processing'
               AND coalesce(provider_last_check_at,provider_checkout_expires_at-interval '15 minutes',created_at)<=%s))
             AND (%s::uuid IS NULL OR checkout_id=%s::uuid)
-          ORDER BY provider_next_check_at
+          ORDER BY provider_next_check_at NULLS FIRST
           LIMIT 1 FOR UPDATE SKIP LOCKED""",
-           (*config.scope, instant, operator, instant-timedelta(minutes=1), checkout_id, checkout_id)).fetchone()
+           (*config.scope, force, force, instant, operator, instant-timedelta(minutes=1), checkout_id, checkout_id)).fetchone()
         if not row:
             return 'not_due'
         age = instant - (row['provider_checkout_expires_at'] - timedelta(minutes=15)

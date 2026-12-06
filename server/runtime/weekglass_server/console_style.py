@@ -80,6 +80,14 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:16px;ma
   border-bottom:1px solid var(--line);min-width:0}.owner-row:last-of-type{border-bottom:0}.owner-row p{font-size:14px;margin-top:4px}
 .owner-row a{overflow-wrap:anywhere}.owner-row .button{margin:0}.owner-badges{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .owner-session{padding:12px 0;border-top:1px solid var(--line)}.owner-session>div{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.owner-session-top{justify-content:space-between;align-items:center}.owner-session-top>div{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.owner-session-top form{margin:0}.owner-session-top .button{margin:0}
+.owner-quick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 14px}
+.owner-quick form{margin:0;max-width:none}.owner-quick .button{margin:0}
+.owner-inline-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end}
+.owner-inline-actions form{margin:0;max-width:none}.owner-inline-actions .button{margin:0}
+.field select{display:block;width:100%;height:43px;margin-top:4px;padding:6px 11px;border:1px solid #7a8bab93;border-radius:10px;background:var(--field);color:var(--ink);font-size:15px}
+.field option{background:var(--canvas);color:var(--ink)}
 .owner-session p{font-size:14px;margin-top:4px}.owner-session strong{overflow-wrap:anywhere}.owner-session .owner-operation{
   border:0;padding-bottom:0}.owner-operation summary{min-height:44px;line-height:1.6;display:list-item;padding:8px 0}
 .owner-operation .field{font-weight:660}.owner-operation .button{margin-top:3px}

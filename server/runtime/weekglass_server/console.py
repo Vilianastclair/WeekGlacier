@@ -1,4 +1,5 @@
 """First-party hosted account console; the native bearer API is separate."""
+from datetime import timedelta
 import re
 from uuid import UUID, uuid4
 
@@ -6,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
-from . import account, auth, billing, calendar_export, console_pages as pages, console_sessions as sessions
+from . import account, auth, billing, calendar_export, console_pages as pages, console_sessions as sessions, waffo_runtime
 from .branding import BRAND_NAME
 from .db import connect
 from .entitlements import allow_sync, entitlement, export_claim, last_service_end
@@ -190,10 +191,27 @@ def _checkout(request, form):
     except ValueError:
         problem(422, 'invalid_idempotency_key')
     auth.rate_limit(request, 'console-checkout', 18)
+    config = request.app.state.billing
+    # If the account has an expired in-flight Waffo checkout, reconcile it before
+    # reserving a new order so abandoned checkouts never permanently deadlock buyers.
+    stale_id = None
     with connect() as conn:
         identity = _write_identity(conn, request, form['csrf'])
         aid = identity['account_id']
-        config = request.app.state.billing
+        if config and config.scope[0] == billing.WAFFO_LIVE_PROVIDER:
+            stale = conn.execute("""SELECT checkout_id FROM billing_orders
+              WHERE account_id=%s AND status IN ('submitting','processing')
+                AND provider=%s AND merchant_id=%s AND app_id=%s
+                AND provider_checkout_expires_at IS NOT NULL
+                AND provider_checkout_expires_at<=%s LIMIT 1""",
+              (aid, *config.scope, now() - timedelta(minutes=5))).fetchone()
+            if stale:
+                stale_id = stale['checkout_id']
+    if stale_id:
+        waffo_runtime.reconcile_for_operator(config, stale_id, force=True)
+    with connect() as conn:
+        identity = _write_identity(conn, request, form['csrf'])
+        aid = identity['account_id']
         if not billing.checkout_available(config, aid) or config.scope[0] not in (
                 billing.WAFFO_LIVE_PROVIDER, billing.WAFFO_TEST_PROVIDER):
             problem(503, 'billing_not_configured')
