@@ -13,6 +13,7 @@ Future<void> openSkinPicker(
   final originalStrength = controller.glassStrength;
   final originalMotion = controller.glassMotion;
   final originalCardStyle = controller.cardStyle;
+  final originalVibrancy = controller.backdropVibrancy;
   var accepted = false;
   try {
     accepted =
@@ -29,6 +30,7 @@ Future<void> openSkinPicker(
         glassStrength: originalStrength,
         glassMotion: originalMotion,
         cardStyle: originalCardStyle,
+        backdropVibrancy: originalVibrancy,
       );
     }
   }
@@ -72,6 +74,7 @@ class _SkinPickerState extends State<_SkinPicker> {
     double? strength,
     bool? motion,
     LiquidGlassCardStyle? cardStyle,
+    BackdropVibrancy? backdropVibrancy,
   }) {
     setState(() => error = null);
     controller.previewAppearance(
@@ -80,6 +83,7 @@ class _SkinPickerState extends State<_SkinPicker> {
       glassStrength: strength,
       glassMotion: motion,
       cardStyle: cardStyle,
+      backdropVibrancy: backdropVibrancy,
     );
   }
 
@@ -181,6 +185,7 @@ class _SkinPickerState extends State<_SkinPicker> {
                                       key: ValueKey('skin-${skin.id}'),
                                       skin: skin,
                                       brightness: brightness,
+                                      vibrancy: controller.backdropVibrancy,
                                       selected: skin == controller.skin,
                                       onPressed: busy
                                           ? null
@@ -190,6 +195,13 @@ class _SkinPickerState extends State<_SkinPicker> {
                               ],
                             );
                           },
+                        ),
+                        const SizedBox(height: 18),
+                        _BackdropVibrancyControls(
+                          value: controller.backdropVibrancy,
+                          onSelected: busy
+                              ? null
+                              : (value) => preview(backdropVibrancy: value),
                         ),
                         if (WindowsWindowMotion.isSupported) ...[
                           const SizedBox(height: 22),
@@ -260,6 +272,52 @@ class _SkinPickerState extends State<_SkinPicker> {
       );
     },
   );
+}
+
+class _BackdropVibrancyControls extends StatelessWidget {
+  const _BackdropVibrancyControls({
+    required this.value,
+    required this.onSelected,
+  });
+
+  final BackdropVibrancy value;
+  final ValueChanged<BackdropVibrancy>? onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = WeekGlassPalette.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '背景渐变活力',
+          style: TextStyle(color: palette.text, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (final level in BackdropVibrancy.values)
+              ChoiceChip(
+                key: ValueKey('backdrop-vibrancy-${level.id}'),
+                label: Text(level.label),
+                avatar: Icon(switch (level) {
+                  BackdropVibrancy.soft => Icons.wb_cloudy_outlined,
+                  BackdropVibrancy.lively => Icons.wb_sunny_outlined,
+                  BackdropVibrancy.vivid => Icons.auto_awesome_rounded,
+                }, size: 16),
+                selected: level == value,
+                showCheckmark: false,
+                onSelected: onSelected == null
+                    ? null
+                    : (_) => onSelected!(level),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
 }
 
 class _WindowMotionControls extends StatelessWidget {
@@ -435,11 +493,13 @@ class _SkinTile extends StatefulWidget {
     super.key,
     required this.skin,
     required this.brightness,
+    required this.vibrancy,
     required this.selected,
     required this.onPressed,
   });
   final WeekGlassSkin skin;
   final Brightness brightness;
+  final BackdropVibrancy vibrancy;
   final bool selected;
   final VoidCallback? onPressed;
 
@@ -471,136 +531,121 @@ class _SkinTileState extends State<_SkinTile> {
             onTap: widget.onPressed,
             onHover: (value) => setState(() => hovered = value),
             onFocusChange: (value) => setState(() => focused = value),
-            child: AnimatedContainer(
-              duration: duration,
-              curve: Curves.easeOutCubic,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                gradient: palette.backdropGradient,
-                borderRadius: WeekGlassGeometry.corners,
-                border: Border.all(
-                  color: active ? palette.accentStrong : palette.lineStrong,
-                  width: 1.2,
+            child: ClipRRect(
+              borderRadius: WeekGlassGeometry.corners,
+              child: AnimatedContainer(
+                duration: duration,
+                curve: Curves.easeOutCubic,
+                decoration: BoxDecoration(
+                  borderRadius: WeekGlassGeometry.corners,
+                  border: Border.all(
+                    color: active ? palette.accentStrong : palette.lineStrong,
+                    width: 1.2,
+                  ),
+                  boxShadow: active
+                      ? [
+                          BoxShadow(
+                            color: palette.accent.withValues(alpha: .20),
+                            blurRadius: 16,
+                            offset: const Offset(0, 4),
+                          ),
+                        ]
+                      : const [],
                 ),
-                boxShadow: active
-                    ? [
-                        BoxShadow(
-                          color: palette.accent.withValues(alpha: .20),
-                          blurRadius: 16,
-                          offset: const Offset(0, 4),
-                        ),
-                      ]
-                    : const [],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 12,
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: WeekGlassBackdrop(
+                        palette: palette,
+                        vibrancy: widget.vibrancy,
+                      ),
                     ),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: palette.isDark
-                            ? [
-                                Color.lerp(
-                                  palette.glassTop,
-                                  palette.accent,
-                                  .24,
-                                )!.withValues(alpha: .68),
-                                Color.lerp(
-                                  palette.glassBottom,
-                                  palette.accent,
-                                  .18,
-                                )!.withValues(alpha: .76),
-                              ]
-                            : [
-                                Colors.white.withValues(alpha: .90),
-                                Color.lerp(
-                                  palette.accentSoft,
-                                  palette.backdropEnd,
-                                  .45,
-                                )!.withValues(alpha: .82),
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 12,
+                            ),
+                            decoration: palette.glassDecoration(
+                              layer: GlassLayer.panel,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  Icons.wb_twilight_rounded,
+                                  size: 20,
+                                  color: palette.accentStrong,
+                                ),
+                                const SizedBox(height: 10),
+                                Text(
+                                  '专注时光',
+                                  style: TextStyle(
+                                    color: palette.text,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  '09:00 – 10:00',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: palette.muted,
+                                    fontSize: 11,
+                                  ),
+                                ),
                               ],
-                      ),
-                      borderRadius: BorderRadius.circular(
-                        WeekGlassGeometry.radius - 2,
-                      ),
-                      border: Border.all(
-                        color: Colors.white.withValues(
-                          alpha: palette.isDark ? .26 : .88,
-                        ),
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.wb_twilight_rounded,
-                          size: 20,
-                          color: palette.accentStrong,
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          '专注时光',
-                          style: TextStyle(
-                            color: palette.text,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          '09:00 – 10:00',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: palette.muted, fontSize: 11),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          widget.skin.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: palette.text,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  widget.skin.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: palette.text,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 3),
+                              Icon(
+                                widget.selected
+                                    ? Icons.check_circle_rounded
+                                    : Icons.circle_outlined,
+                                size: 16,
+                                color: widget.selected
+                                    ? palette.accentStrong
+                                    : palette.mutedSoft,
+                              ),
+                            ],
                           ),
-                        ),
+                          const SizedBox(height: 4),
+                          Text(
+                            widget.skin.description,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: palette.muted,
+                              fontSize: 11,
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 3),
-                      Icon(
-                        widget.selected
-                            ? Icons.check_circle_rounded
-                            : Icons.circle_outlined,
-                        size: 16,
-                        color: widget.selected
-                            ? palette.accentStrong
-                            : palette.mutedSoft,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    widget.skin.description,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: palette.muted,
-                      fontSize: 11,
-                      height: 1.4,
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

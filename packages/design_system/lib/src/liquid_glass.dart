@@ -232,7 +232,7 @@ class LiquidGlassScope extends StatefulWidget {
     this.strength = LiquidGlass.defaultStrength,
     this.motion = true,
     this.mobile = false,
-    this.cardStyle = LiquidGlassCardStyle.vibrant,
+    this.cardStyle = LiquidGlassCardStyle.crystal,
   });
   final Widget child;
   final double strength;
@@ -248,7 +248,7 @@ class LiquidGlassScope extends StatefulWidget {
     return (
       strength: current?.strength ?? LiquidGlass.defaultStrength,
       motion: current?.motion ?? !MediaQuery.disableAnimationsOf(context),
-      cardStyle: current?.cardStyle ?? LiquidGlassCardStyle.vibrant,
+      cardStyle: current?.cardStyle ?? LiquidGlassCardStyle.crystal,
     );
   }
 
@@ -542,7 +542,7 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
     }
     final dark = Theme.of(context).brightness == Brightness.dark;
     final daylightEvent = widget._event && !dark;
-    final cardStyle = material?.cardStyle ?? LiquidGlassCardStyle.vibrant;
+    final cardStyle = material?.cardStyle ?? LiquidGlassCardStyle.crystal;
     final vibrantEvent =
         widget._event && cardStyle == LiquidGlassCardStyle.vibrant;
     final motion = widget.active && (material?.motion ?? false);

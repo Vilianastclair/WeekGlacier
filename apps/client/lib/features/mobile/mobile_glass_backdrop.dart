@@ -7,9 +7,14 @@ import 'package:weekglass_design_system/weekglass_design_system.dart';
 /// in its own retained layer, then paint the low-frequency moving reflection.
 /// A calendar above this backdrop does not need to blur a changing full screen.
 class MobileGlassBackdrop extends StatelessWidget {
-  const MobileGlassBackdrop({super.key, required this.child});
+  const MobileGlassBackdrop({
+    super.key,
+    required this.child,
+    this.vibrancy = BackdropVibrancy.lively,
+  });
 
   final Widget child;
+  final BackdropVibrancy vibrancy;
   static final _atmosphereBlur = ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12);
 
   @override
@@ -23,18 +28,11 @@ class MobileGlassBackdrop extends StatelessWidget {
             key: const ValueKey('mobile-static-atmosphere'),
             child: ImageFiltered(
               imageFilter: _atmosphereBlur,
-              child: ColoredBox(
-                color: palette.canvas,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: palette.backdropGradient,
-                    image: DecorationImage(
-                      image: const AssetImage('assets/brand/atmosphere.png'),
-                      fit: BoxFit.cover,
-                      opacity: palette.atmosphereOpacity,
-                      colorFilter: palette.atmosphereFilter,
-                    ),
-                  ),
+              child: WeekGlassBackdrop(
+                palette: palette,
+                vibrancy: vibrancy,
+                atmosphereImage: const AssetImage(
+                  'assets/brand/atmosphere.png',
                 ),
               ),
             ),

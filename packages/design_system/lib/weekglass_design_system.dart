@@ -1,5 +1,6 @@
 export 'src/weekglass_theme.dart';
 export 'src/weekglass_skin.dart';
+export 'src/weekglass_backdrop.dart';
 export 'src/glass_shadow.dart';
 export 'src/crystal_decoration.dart';
 export 'src/glass_alert_dialog.dart';

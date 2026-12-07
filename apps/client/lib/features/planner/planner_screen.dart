@@ -48,16 +48,10 @@ class PlannerScreen extends StatelessWidget {
         autofocus: true,
         child: Scaffold(
           backgroundColor: p.canvas,
-          body: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: p.backdropGradient,
-              image: DecorationImage(
-                image: const AssetImage('assets/brand/atmosphere.png'),
-                fit: BoxFit.cover,
-                opacity: p.atmosphereOpacity,
-                colorFilter: p.atmosphereFilter,
-              ),
-            ),
+          body: WeekGlassBackdrop(
+            palette: p,
+            vibrancy: controller.backdropVibrancy,
+            atmosphereImage: const AssetImage('assets/brand/atmosphere.png'),
             child: LiquidGlassSurface(
               background: true,
               colorKey: 'mist_blue',

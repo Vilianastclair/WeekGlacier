@@ -27,5 +27,20 @@ enum LiquidGlassCardStyle {
   final String description;
 
   static LiquidGlassCardStyle fromId(String? id) =>
-      values.firstWhere((style) => style.id == id, orElse: () => vibrant);
+      values.firstWhere((style) => style.id == id, orElse: () => crystal);
+}
+
+/// Color saturation and bloom intensity for the window skin backdrop.
+enum BackdropVibrancy {
+  soft('soft', '柔和', 0.62),
+  lively('lively', '明快', 1.0),
+  vivid('vivid', '绚丽', 1.32);
+
+  const BackdropVibrancy(this.id, this.label, this.factor);
+  final String id;
+  final String label;
+  final double factor;
+
+  static BackdropVibrancy fromId(String? id) =>
+      values.firstWhere((level) => level.id == id, orElse: () => lively);
 }

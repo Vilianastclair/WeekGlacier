@@ -367,7 +367,8 @@ class PlannerController extends ChangeNotifier {
   WeekGlassSkin _skin = WeekGlassSkin.moonstone;
   double _glassStrength = LiquidGlass.defaultStrength;
   bool _glassMotion = true;
-  LiquidGlassCardStyle _cardStyle = LiquidGlassCardStyle.vibrant;
+  LiquidGlassCardStyle _cardStyle = LiquidGlassCardStyle.crystal;
+  BackdropVibrancy _backdropVibrancy = BackdropVibrancy.lively;
   Set<SidebarAction> _sidebarActions = {
     ...(defaultTargetPlatform == TargetPlatform.iOS
         ? SidebarAction.iPhoneDefaults
@@ -397,6 +398,7 @@ class PlannerController extends ChangeNotifier {
   double get glassStrength => _glassStrength;
   bool get glassMotion => _glassMotion;
   LiquidGlassCardStyle get cardStyle => _cardStyle;
+  BackdropVibrancy get backdropVibrancy => _backdropVibrancy;
   bool get isLoading => _isLoading;
   bool get canUndo => _undoStack.isNotEmpty && !_writing;
   String get undoLabel => _undoStack.isEmpty
@@ -438,6 +440,9 @@ class PlannerController extends ChangeNotifier {
           _glassMotion = value['glassMotion'] as bool;
         }
         _cardStyle = LiquidGlassCardStyle.fromId(value['cardStyle'] as String?);
+        _backdropVibrancy = BackdropVibrancy.fromId(
+          value['backdropVibrancy'] as String?,
+        );
       }
     } catch (_) {
       // A malformed local appearance preference never blocks the calendar.
@@ -550,17 +555,20 @@ class PlannerController extends ChangeNotifier {
     double? glassStrength,
     bool? glassMotion,
     LiquidGlassCardStyle? cardStyle,
+    BackdropVibrancy? backdropVibrancy,
   }) {
     final strength = LiquidGlass.normalizeStrength(
       glassStrength ?? _glassStrength,
     );
     final motion = glassMotion ?? _glassMotion;
     final style = cardStyle ?? _cardStyle;
+    final vibrancy = backdropVibrancy ?? _backdropVibrancy;
     if (_skin == skin &&
         _themeMode == themeMode &&
         _glassStrength == strength &&
         _glassMotion == motion &&
-        _cardStyle == style) {
+        _cardStyle == style &&
+        _backdropVibrancy == vibrancy) {
       return;
     }
     _skin = skin;
@@ -568,6 +576,7 @@ class PlannerController extends ChangeNotifier {
     _glassStrength = strength;
     _glassMotion = motion;
     _cardStyle = style;
+    _backdropVibrancy = vibrancy;
     notifyListeners();
   }
 
@@ -577,11 +586,19 @@ class PlannerController extends ChangeNotifier {
     double? glassStrength,
     bool? glassMotion,
     LiquidGlassCardStyle? cardStyle,
+    BackdropVibrancy? backdropVibrancy,
   }) async {
     // A single local preference atomically commits skin, brightness and light.
     await _preferences.setString(
       'appearance_v1',
-      _appearanceJson(skin, themeMode, glassStrength, glassMotion, cardStyle),
+      _appearanceJson(
+        skin,
+        themeMode,
+        glassStrength,
+        glassMotion,
+        cardStyle,
+        backdropVibrancy,
+      ),
     );
     previewAppearance(
       skin: skin,
@@ -589,6 +606,7 @@ class PlannerController extends ChangeNotifier {
       glassStrength: glassStrength,
       glassMotion: glassMotion,
       cardStyle: cardStyle,
+      backdropVibrancy: backdropVibrancy,
     );
     unawaited(AppIconSync.instance.applySkin(skin));
   }
@@ -599,12 +617,14 @@ class PlannerController extends ChangeNotifier {
     double? strength,
     bool? motion,
     LiquidGlassCardStyle? cardStyle,
+    BackdropVibrancy? backdropVibrancy,
   ]) => jsonEncode({
     'skin': skin.id,
     'mode': mode.name,
     'glassStrength': LiquidGlass.normalizeStrength(strength ?? _glassStrength),
     'glassMotion': motion ?? _glassMotion,
     'cardStyle': (cardStyle ?? _cardStyle).id,
+    'backdropVibrancy': (backdropVibrancy ?? _backdropVibrancy).id,
   });
 
   Future<void> setSleepSchedule(SleepSchedule value) async {

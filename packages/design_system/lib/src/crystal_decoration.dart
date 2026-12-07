@@ -47,14 +47,14 @@ class CrystalDecoration extends BoxDecoration {
         stops: const [0, .42, 1],
         colors: dark
             ? [
-                Color.lerp(tint, Colors.white, .14)!.withValues(alpha: .24),
-                tint.withValues(alpha: .16),
-                tint.withValues(alpha: .12),
+                Color.lerp(tint, Colors.white, .14)!.withValues(alpha: .20),
+                tint.withValues(alpha: .13),
+                tint.withValues(alpha: .09),
               ]
             : [
-                Colors.white.withValues(alpha: .72),
-                Color.lerp(tint, Colors.white, .62)!.withValues(alpha: .54),
-                Color.lerp(tint, Colors.white, .52)!.withValues(alpha: .46),
+                Colors.white.withValues(alpha: .46),
+                Color.lerp(tint, Colors.white, .55)!.withValues(alpha: .32),
+                Color.lerp(tint, Colors.white, .45)!.withValues(alpha: .24),
               ],
       );
     }

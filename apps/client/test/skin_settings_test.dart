@@ -125,7 +125,8 @@ void main() {
     expect(unknown.themeMode, ThemeMode.dark);
     expect(unknown.glassMotion, isTrue);
     expect(unknown.glassStrength, .72);
-    expect(unknown.cardStyle, LiquidGlassCardStyle.vibrant);
+    expect(unknown.cardStyle, LiquidGlassCardStyle.crystal);
+    expect(unknown.backdropVibrancy, BackdropVibrancy.lively);
     controller.dispose();
     restored.dispose();
     unknown.dispose();
@@ -148,11 +149,13 @@ void main() {
         themeMode: c.themeMode,
         glassStrength: 1.1,
         glassMotion: false,
-        cardStyle: LiquidGlassCardStyle.crystal,
+        cardStyle: LiquidGlassCardStyle.vibrant,
+        backdropVibrancy: BackdropVibrancy.vivid,
       );
       expect(c.skin, WeekGlassSkin.amethyst);
       expect(c.themeMode, ThemeMode.light);
-      expect(c.cardStyle, LiquidGlassCardStyle.crystal);
+      expect(c.cardStyle, LiquidGlassCardStyle.vibrant);
+      expect(c.backdropVibrancy, BackdropVibrancy.vivid);
       expect(await SharedPreferencesAsync().getString('appearance_v1'), isNull);
       switch (dismissal) {
         case 'cancel':
@@ -168,7 +171,8 @@ void main() {
       expect(c.themeMode, ThemeMode.dark);
       expect(c.glassStrength, LiquidGlass.defaultStrength);
       expect(c.glassMotion, isTrue);
-      expect(c.cardStyle, LiquidGlassCardStyle.vibrant);
+      expect(c.cardStyle, LiquidGlassCardStyle.crystal);
+      expect(c.backdropVibrancy, BackdropVibrancy.lively);
       expect(await SharedPreferencesAsync().getString('appearance_v1'), isNull);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -187,8 +191,12 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('skin-rose_quartz')));
     await tester.tap(find.byKey(const ValueKey('appearance-mode-system')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const ValueKey('card-style-crystal')));
-    await tester.tap(find.byKey(const ValueKey('card-style-crystal')));
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('backdrop-vibrancy-vivid')),
+    );
+    await tester.tap(find.byKey(const ValueKey('backdrop-vibrancy-vivid')));
+    await tester.ensureVisible(find.byKey(const ValueKey('card-style-vibrant')));
+    await tester.tap(find.byKey(const ValueKey('card-style-vibrant')));
     await tester.ensureVisible(find.byKey(const ValueKey('glass-motion')));
     await tester.tap(find.byKey(const ValueKey('glass-motion')));
     final slider = tester.widget<Slider>(
@@ -201,7 +209,8 @@ void main() {
     final restored = await _controller();
     expect(restored.glassMotion, isFalse);
     expect(restored.glassStrength, 1.05);
-    expect(restored.cardStyle, LiquidGlassCardStyle.crystal);
+    expect(restored.cardStyle, LiquidGlassCardStyle.vibrant);
+    expect(restored.backdropVibrancy, BackdropVibrancy.vivid);
     expect(restored.skin, WeekGlassSkin.roseQuartz);
     expect(restored.themeMode, ThemeMode.system);
     expect(tester.takeException(), isNull);

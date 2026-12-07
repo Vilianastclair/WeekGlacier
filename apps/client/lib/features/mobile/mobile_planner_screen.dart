@@ -171,6 +171,7 @@ class _MobilePlannerScreenState extends State<MobilePlannerScreen> {
           key: const ValueKey('mobile-planner-screen'),
           backgroundColor: p.canvas,
           body: MobileGlassBackdrop(
+            vibrancy: controller.backdropVibrancy,
             child: SafeArea(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(8, 2, 8, 3),
