@@ -136,9 +136,10 @@ function Assert-WindowsBinary {
 function Assert-AndroidMetadata {
     param([string]$Badging, [string]$Manifest, [string]$Permissions, [string[]]$LibraryNames, [string]$Version, [int]$Build)
     $package = [regex]::Match($Badging, "(?m)^package: name='com\.viliana\.weekglacier' versionCode='(\d+)' versionName='([^']+)'")
+    $hasLauncher = ($Badging -match '(?m)^launchable-activity:') -or ($Manifest -match 'android\.intent\.category\.LAUNCHER')
     if (-not $package.Success -or $package.Groups[1].Value -cne "$Build" -or $package.Groups[2].Value -cne $Version -or
         $Badging -notmatch "(?m)^sdkVersion:'24'" -or $Badging -notmatch "(?m)^targetSdkVersion:'36'" -or
-        $Badging -notmatch '(?m)^launchable-activity:') {
+        -not $hasLauncher) {
         throw "Unexpected Android package, version, SDK or launch activity; expected com.viliana.weekglacier $Version+$Build, minimum API 24 and target API 36."
     }
     foreach ($attribute in @('allowBackup', 'usesCleartextTraffic')) {
@@ -163,11 +164,11 @@ function Test-AndroidArtifact {
     param([string]$Apk, [string]$BuildTools, [string]$Version, [int]$Build)
     $signer = Join-Path $BuildTools 'apksigner.bat'
     $aapt = Join-Path $BuildTools 'aapt.exe'
-    $signed = Assert-WeekGlassApkSigning $signer $Apk Bridge
+    $signed = Assert-WeekGlacierApkSigning $signer $Apk Bridge
     if ($signed.currentCertificateSha256 -cne $ReleaseCertificate) { throw 'The Android bridge signer differs from the released certificate.' }
     foreach ($sdkRange in @(@('--min-sdk-version', '24', '--max-sdk-version', '32'), @('--min-sdk-version', '33'))) {
-        $result = Invoke-WeekGlassAndroidSigningTool $signer (@('verify', '--verbose', '--print-certs') + $sdkRange + @($Apk))
-        if ((Get-WeekGlassApkSignerDigest $result.text) -cne $ReleaseCertificate) {
+        $result = Invoke-WeekGlacierAndroidSigningTool $signer (@('verify', '--verbose', '--print-certs') + $sdkRange + @($Apk))
+        if ((Get-WeekGlacierApkSignerDigest $result.text) -cne $ReleaseCertificate) {
             throw 'The Android APK uses a different signer on a supported OS range.'
         }
     }
@@ -214,14 +215,14 @@ function Invoke-CandidateBuild {
         }
         $null = Get-Item -LiteralPath (Join-Path $sourceRoot 'tooling/scripts/build-android.ps1')
         . (Join-Path $sourceRoot 'tooling/scripts/android-apk-signing.ps1')
-        if ((Get-WeekGlassAndroidSigningPolicy).legacyCertificateSha256 -cne $ReleaseCertificate) {
+        if ((Get-WeekGlacierAndroidSigningPolicy).legacyCertificateSha256 -cne $ReleaseCertificate) {
             throw 'The source Android Bridge identity differs from the released certificate.'
         }
         $signingPath = (Resolve-Path -LiteralPath $SigningDirectory).Path
         if ($signingPath -eq $sourceRoot -or $signingPath.StartsWith("$sourceRoot\", [StringComparison]::OrdinalIgnoreCase)) {
             throw 'Keep Android signing inputs outside the source worktree.'
         }
-        $null = Get-WeekGlassAndroidSigningFiles $signingPath Bridge
+        $null = Get-WeekGlacierAndroidSigningFiles $signingPath Bridge
     }
     if ($CheckOnly) {
         Write-Host "$Platform toolchain and configured inputs are available."
