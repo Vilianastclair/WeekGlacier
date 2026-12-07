@@ -16,6 +16,8 @@ uniform vec2 press;
 uniform float pressAge;
 uniform vec2 wake;
 uniform float daylightEvent;
+uniform vec3 secondaryTint;
+uniform float vibrant;
 out vec4 fragColor;
 
 void main() {
@@ -51,18 +53,32 @@ void main() {
   vec3 ice = mix(vec3(.76, .89, 1.), vec3(.65, .81, 1.), night);
   vec3 color;
   float alpha;
-  if (daylightEvent > .5) {
+  if (vibrant > .5) {
+    float blend = clamp(uv.y * .68 + uv.x * .32 + (pool - .5) * .32, 0., 1.);
+    vec3 dual = mix(tint, secondaryTint, blend);
+    float glow = ribbon * .52 + sheen * .45;
+    if (night > .5) {
+      color = mix(dual, vec3(1.), glow * .34 + max(0., ripple) * .25);
+      alpha = (.050 + pool * .135 + ribbon * .165 + sheen * .070 + ripple * .065) * strength;
+    } else {
+      color = mix(dual, vec3(1.), glow * .46 + max(0., ripple) * .30);
+      alpha = (.042 + pool * .130 + ribbon * .160 + sheen * .075 + ripple * .06) * strength;
+    }
+    alpha = clamp(max(0., alpha), 0., .56);
+  } else if (daylightEvent > .5) {
     // Use the same two currents, with less ice mixed into the category light.
-    color = mix(tint, ice, .06 + .08 * (1. - pool));
+    vec3 dual = mix(tint, secondaryTint, clamp(uv.y * .6 + uv.x * .35 + (pool - .5) * .3, 0., 1.));
+    color = mix(dual, ice, .04 + .06 * (1. - pool));
     color = mix(color, vec3(1.), ribbon * .075 + sheen * .09);
-    alpha = .026 + pool * .148 + ribbon * .182 + sheen * .019 + ripple * .042;
+    alpha = .030 + pool * .158 + ribbon * .188 + sheen * .021 + ripple * .045;
     alpha = max(0., alpha) * strength;
   } else {
-    color = mix(tint * mix(.80, 1., night), ice, .14 + .30 * pool);
-    color = mix(color, vec3(1.), ribbon * mix(.08, .29, night) + sheen * .10);
-    alpha = .019 + pool * mix(.059, .139, night)
-        + ribbon * mix(.146, .082, night) + sheen * .018 + ripple * .042;
-    alpha = max(0., alpha) * strength * mix(1., 1.12, night) * mix(1., .58, background);
+    vec3 dual = mix(tint, secondaryTint, clamp(uv.y * .5 + pool * .45, 0., 1.));
+    color = mix(dual * mix(.84, 1., night), ice, .12 + .26 * pool);
+    color = mix(color, vec3(1.), ribbon * mix(.08, .28, night) + sheen * .10);
+    alpha = .020 + pool * mix(.061, .141, night)
+        + ribbon * mix(.146, .084, night) + sheen * .019 + ripple * .042;
+    alpha = max(0., alpha) * strength * mix(1., 1.12, night) * mix(1., .52, background);
   }
   fragColor = vec4(color * alpha, alpha);
 }

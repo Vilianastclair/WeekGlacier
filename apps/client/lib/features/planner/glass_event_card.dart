@@ -126,20 +126,64 @@ class _GlassEventCardState extends State<GlassEventCard> {
                         BoxShadow(
                           color: palette.shadow.withValues(
                             alpha: dark
-                                ? (active ? .36 : .24)
-                                : (active ? .19 : .12),
+                                ? (widget.preview
+                                      ? .42
+                                      : active
+                                      ? .34
+                                      : .22)
+                                : (widget.preview
+                                      ? .16
+                                      : active
+                                      ? .12
+                                      : .07),
                           ),
-                          blurRadius: active ? 20 : 12,
-                          offset: Offset(0, active ? 8 : 5),
+                          blurRadius: widget.preview
+                              ? 24
+                              : active
+                              ? 18
+                              : 10,
+                          offset: Offset(
+                            0,
+                            widget.preview
+                                ? 10
+                                : active
+                                ? 7
+                                : 4,
+                          ),
                         ),
-                        if (active)
-                          BoxShadow(
-                            color: ink.withValues(alpha: dark ? .08 : .04),
-                            blurRadius: 18,
-                          ),
+                        BoxShadow(
+                          color:
+                              (dark
+                                      ? LiquidGlass.vibrantDarkGradient(
+                                          widget.event.color.key,
+                                        ).glow
+                                      : LiquidGlass.vibrantLightGradient(
+                                          widget.event.color.key,
+                                        ).glow)
+                                  .withValues(
+                                    alpha: dark
+                                        ? (widget.preview
+                                              ? .34
+                                              : active
+                                              ? .24
+                                              : .14)
+                                        : (widget.preview
+                                              ? .36
+                                              : active
+                                              ? .24
+                                              : .14),
+                                  ),
+                          blurRadius: widget.preview
+                              ? 26
+                              : active
+                              ? 18
+                              : 12,
+                          offset: Offset(0, widget.preview ? 8 : 4),
+                        ),
                       ],
                       child: LiquidGlassSurface.event(
                         active: widget.materialActive,
+                        elevated: active,
                         colorKey: widget.event.color.key,
                         child: LayoutBuilder(
                           builder: (context, size) => _content(

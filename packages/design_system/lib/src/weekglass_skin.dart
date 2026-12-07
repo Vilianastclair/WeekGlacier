@@ -1,11 +1,11 @@
 /// Skin changes optical color, never calendar categories or event data.
 enum WeekGlassSkin {
-  moonstone('moonstone', '月光冰蓝', '清澈冰蓝，保留熟悉的月光'),
-  amethyst('amethyst', '雾紫水晶', '浅紫折光，安静而通透'),
-  roseQuartz('rose_quartz', '玫瑰石英', '柔粉透光，轻盈而温润'),
-  champagne('champagne', '香槟琥珀', '暖金微光，如日光穿过玻璃'),
-  glacier('glacier', '冰川青', '冷青水色，清冽而克制'),
-  graphite('graphite', '曜石银', '银灰映光，纯粹而沉静');
+  moonstone('moonstone', '月光冰蓝', '清透冰蓝极光，通透明亮'),
+  amethyst('amethyst', '雾紫水晶', '流光紫晶折射，清澈而灵动'),
+  roseQuartz('rose_quartz', '玫瑰石英', '樱粉暖光晕染，明快而温柔'),
+  champagne('champagne', '香槟琥珀', '晨光暖金漫射，温润有活力'),
+  glacier('glacier', '冰川青', '青碧冰泉水色，清冽而鲜活'),
+  graphite('graphite', '曜石银', '星银冷光映衬，利落而沉静');
 
   const WeekGlassSkin(this.id, this.label, this.description);
   final String id;
@@ -14,4 +14,18 @@ enum WeekGlassSkin {
 
   static WeekGlassSkin fromId(String? id) =>
       values.firstWhere((skin) => skin.id == id, orElse: () => moonstone);
+}
+
+/// Visual surface style for calendar event cards.
+enum LiquidGlassCardStyle {
+  vibrant('vibrant', '绚彩渐变', '双色流动渐变，色彩明快通透'),
+  crystal('crystal', '清透折光', '轻盈薄透玻璃，保留柔和光影');
+
+  const LiquidGlassCardStyle(this.id, this.label, this.description);
+  final String id;
+  final String label;
+  final String description;
+
+  static LiquidGlassCardStyle fromId(String? id) =>
+      values.firstWhere((style) => style.id == id, orElse: () => vibrant);
 }

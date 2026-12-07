@@ -223,6 +223,7 @@ class MobileCalendarPagerState extends State<MobileCalendarPager>
                     strength: controller.glassStrength,
                     motion: false,
                     mobile: true,
+                    cardStyle: controller.cardStyle,
                     child: RepaintBoundary(
                       child: CalendarGrid(
                         key: ValueKey('mobile-adjacent-$_direction'),

@@ -367,6 +367,7 @@ class PlannerController extends ChangeNotifier {
   WeekGlassSkin _skin = WeekGlassSkin.moonstone;
   double _glassStrength = LiquidGlass.defaultStrength;
   bool _glassMotion = true;
+  LiquidGlassCardStyle _cardStyle = LiquidGlassCardStyle.vibrant;
   Set<SidebarAction> _sidebarActions = {
     ...(defaultTargetPlatform == TargetPlatform.iOS
         ? SidebarAction.iPhoneDefaults
@@ -395,6 +396,7 @@ class PlannerController extends ChangeNotifier {
   WeekGlassSkin get skin => _skin;
   double get glassStrength => _glassStrength;
   bool get glassMotion => _glassMotion;
+  LiquidGlassCardStyle get cardStyle => _cardStyle;
   bool get isLoading => _isLoading;
   bool get canUndo => _undoStack.isNotEmpty && !_writing;
   String get undoLabel => _undoStack.isEmpty
@@ -435,6 +437,7 @@ class PlannerController extends ChangeNotifier {
         if (value['glassMotion'] is bool) {
           _glassMotion = value['glassMotion'] as bool;
         }
+        _cardStyle = LiquidGlassCardStyle.fromId(value['cardStyle'] as String?);
       }
     } catch (_) {
       // A malformed local appearance preference never blocks the calendar.
@@ -546,21 +549,25 @@ class PlannerController extends ChangeNotifier {
     required ThemeMode themeMode,
     double? glassStrength,
     bool? glassMotion,
+    LiquidGlassCardStyle? cardStyle,
   }) {
     final strength = LiquidGlass.normalizeStrength(
       glassStrength ?? _glassStrength,
     );
     final motion = glassMotion ?? _glassMotion;
+    final style = cardStyle ?? _cardStyle;
     if (_skin == skin &&
         _themeMode == themeMode &&
         _glassStrength == strength &&
-        _glassMotion == motion) {
+        _glassMotion == motion &&
+        _cardStyle == style) {
       return;
     }
     _skin = skin;
     _themeMode = themeMode;
     _glassStrength = strength;
     _glassMotion = motion;
+    _cardStyle = style;
     notifyListeners();
   }
 
@@ -569,17 +576,19 @@ class PlannerController extends ChangeNotifier {
     required ThemeMode themeMode,
     double? glassStrength,
     bool? glassMotion,
+    LiquidGlassCardStyle? cardStyle,
   }) async {
     // A single local preference atomically commits skin, brightness and light.
     await _preferences.setString(
       'appearance_v1',
-      _appearanceJson(skin, themeMode, glassStrength, glassMotion),
+      _appearanceJson(skin, themeMode, glassStrength, glassMotion, cardStyle),
     );
     previewAppearance(
       skin: skin,
       themeMode: themeMode,
       glassStrength: glassStrength,
       glassMotion: glassMotion,
+      cardStyle: cardStyle,
     );
     unawaited(AppIconSync.instance.applySkin(skin));
   }
@@ -589,11 +598,13 @@ class PlannerController extends ChangeNotifier {
     ThemeMode mode, [
     double? strength,
     bool? motion,
+    LiquidGlassCardStyle? cardStyle,
   ]) => jsonEncode({
     'skin': skin.id,
     'mode': mode.name,
     'glassStrength': LiquidGlass.normalizeStrength(strength ?? _glassStrength),
     'glassMotion': motion ?? _glassMotion,
+    'cardStyle': (cardStyle ?? _cardStyle).id,
   });
 
   Future<void> setSleepSchedule(SleepSchedule value) async {

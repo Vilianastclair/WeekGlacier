@@ -44,7 +44,7 @@ const _colors = ['rose', 'sage_green'];
 void main() {
   for (final mobile in [false, true]) {
     testWidgets(
-      '${mobile ? 'Phone' : 'Desktop'} event light is colorful and transmissive',
+      '${mobile ? 'Phone' : 'Desktop'} crystal event light is colorful and transmissive',
       (tester) async {
         await tester.runAsync(LiquidGlass.load);
         final keys = [for (var i = 0; i < _colors.length * 2; i++) GlobalKey()];
@@ -63,6 +63,7 @@ void main() {
                 motion: false,
                 mobile: mobile,
                 strength: strength,
+                cardStyle: LiquidGlassCardStyle.crystal,
                 child: Center(
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -142,6 +143,100 @@ void main() {
             reason: 'Visible variation inside the glass',
           );
           expect(dark[i * 2 + 1], orderedEquals(dark[i * 2]));
+          expect(unlit[i * 2 + 1], orderedEquals(unlit[i * 2]));
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      '${mobile ? 'Phone' : 'Desktop'} vibrant gradient cards carry rich dual-tone color',
+      (tester) async {
+        await tester.runAsync(LiquidGlass.load);
+        final keys = [for (var i = 0; i < _colors.length * 2; i++) GlobalKey()];
+
+        Future<List<Uint8List>> paint(
+          Brightness brightness,
+          double strength,
+        ) async {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: brightness == Brightness.light
+                  ? WeekGlassTheme.light()
+                  : WeekGlassTheme.dark(),
+              themeAnimationDuration: Duration.zero,
+              home: LiquidGlassScope(
+                motion: false,
+                mobile: mobile,
+                strength: strength,
+                cardStyle: LiquidGlassCardStyle.vibrant,
+                child: Center(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var i = 0; i < keys.length; i++)
+                        RepaintBoundary(
+                          key: keys[i],
+                          child: SizedBox(
+                            width: _width.toDouble(),
+                            height: _height.toDouble(),
+                            child: i.isOdd
+                                ? LiquidGlassSurface.event(
+                                    colorKey: _colors[i ~/ 2],
+                                    child: const SizedBox.expand(),
+                                  )
+                                : LiquidGlassSurface(
+                                    colorKey: _colors[i ~/ 2],
+                                    child: const SizedBox.expand(),
+                                  ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+          return (await tester.runAsync(() async {
+            final frames = <Uint8List>[];
+            for (final key in keys) {
+              final boundary =
+                  key.currentContext!.findRenderObject()!
+                      as RenderRepaintBoundary;
+              final image = await boundary.toImage(pixelRatio: 1);
+              final bytes = await image.toByteData(
+                format: ui.ImageByteFormat.rawRgba,
+              );
+              image.dispose();
+              frames.add(bytes!.buffer.asUint8List());
+            }
+            return frames;
+          }))!;
+        }
+
+        final daylight = await paint(
+          Brightness.light,
+          LiquidGlass.defaultStrength,
+        );
+        expect(tester.layers.whereType<BackdropFilterLayer>(), isEmpty);
+        expect(tester.layers.whereType<ImageFilterLayer>(), isEmpty);
+        final dark = await paint(Brightness.dark, LiquidGlass.defaultStrength);
+        final unlit = await paint(Brightness.light, 0);
+        for (var i = 0; i < _colors.length; i++) {
+          final generic = _sample(daylight[i * 2], rose: i == 0);
+          final card = _sample(daylight[i * 2 + 1], rose: i == 0);
+          final darkCard = _sample(dark[i * 2 + 1], rose: i == 0);
+          final darkGeneric = _sample(dark[i * 2], rose: i == 0);
+          expect(
+            card.pigment,
+            greaterThan(generic.pigment + 30),
+            reason: '${_colors[i]} daylight vibrant pigment',
+          );
+          expect(
+            darkCard.pigment,
+            greaterThan(darkGeneric.pigment + 20),
+            reason: '${_colors[i]} dark vibrant pigment',
+          );
           expect(unlit[i * 2 + 1], orderedEquals(unlit[i * 2]));
         }
         expect(tester.takeException(), isNull);

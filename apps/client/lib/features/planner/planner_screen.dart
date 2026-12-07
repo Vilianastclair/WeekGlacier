@@ -50,6 +50,7 @@ class PlannerScreen extends StatelessWidget {
           backgroundColor: p.canvas,
           body: DecoratedBox(
             decoration: BoxDecoration(
+              gradient: p.backdropGradient,
               image: DecorationImage(
                 image: const AssetImage('assets/brand/atmosphere.png'),
                 fit: BoxFit.cover,

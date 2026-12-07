@@ -9,8 +9,8 @@ class WeekGlassPalette extends ThemeExtension<WeekGlassPalette> {
   const WeekGlassPalette({
     this.skin = WeekGlassSkin.moonstone,
     this.isDark = false,
-    this.reflection = const Color(0xFFF5F9FF),
-    this.atmosphereOpacity = .90,
+    this.reflection = const Color(0xFFF6FAFF),
+    this.atmosphereOpacity = .52,
     this.atmosphereStrength = 0,
     this.cardBase = const Color(0xA01B2A43),
     this.cardEdge = const Color(0x70202C46),
@@ -19,6 +19,9 @@ class WeekGlassPalette extends ThemeExtension<WeekGlassPalette> {
     this.glassMiddle = const Color(0xFF17263D),
     this.glassBottom = const Color(0xFF25324B),
     this.shadow = const Color(0xFF07172F),
+    this.backdropStart = const Color(0xFFEAF4FF),
+    this.backdropMiddle = const Color(0xFFF4F1FF),
+    this.backdropEnd = const Color(0xFFE5F9FF),
     required this.canvas,
     required this.sidebar,
     required this.surface,
@@ -50,6 +53,9 @@ class WeekGlassPalette extends ThemeExtension<WeekGlassPalette> {
   final Color glassMiddle;
   final Color glassBottom;
   final Color shadow;
+  final Color backdropStart;
+  final Color backdropMiddle;
+  final Color backdropEnd;
   final Color canvas;
   final Color sidebar;
   final Color surface;
@@ -67,6 +73,14 @@ class WeekGlassPalette extends ThemeExtension<WeekGlassPalette> {
   final Color gridSubline;
   final Color weekend;
   final Color currentTime;
+
+  /// Multi-stop ambient prism gradient behind the glass light-field.
+  LinearGradient get backdropGradient => LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    stops: const [0, .52, 1],
+    colors: [backdropStart, backdropMiddle, backdropEnd],
+  );
 
   /// Recolor the raster's light, not its alpha. A blend-mode filter applies its
   /// opaque color after the image paint opacity and can flatten the whole scene.
@@ -133,48 +147,59 @@ class WeekGlassPalette extends ThemeExtension<WeekGlassPalette> {
     ]);
   }
 
-  Color get daylightShade => Color.lerp(canvas, accent, .18)!;
+  Color get daylightShade => Color.lerp(canvas, accent, .10)!;
 
   static const light = WeekGlassPalette(
-    canvas: Color(0xFFE9EFF7),
-    sidebar: Color(0xFFE8ECF8),
-    surface: Color(0xDFFFFFFF),
-    surfaceSoft: Color(0x90FFFFFF),
-    surfaceHover: Color(0xF7FFFFFF),
-    text: Color(0xFF222B48),
-    muted: Color(0xFF53617F),
-    mutedSoft: Color(0xFF63718E),
-    line: Color(0xFFCCD6EE),
-    lineStrong: Color(0xFFB6C5E2),
-    accent: Color(0xFF5676CF),
-    accentStrong: Color(0xFF465CB8),
-    accentSoft: Color(0xFFDFE6FA),
-    gridLine: Color(0xFFDCE3F1),
-    gridSubline: Color(0xFFE8ECF7),
-    weekend: Color(0xFFF0F1FA),
-    currentTime: Color(0xFFB34A88),
+    atmosphereOpacity: .52,
+    canvas: Color(0xFFEDF4FF),
+    sidebar: Color(0xFFEAF0FC),
+    surface: Color(0xEAFFFFFF),
+    surfaceSoft: Color(0xB8FFFFFF),
+    surfaceHover: Color(0xFAFFFFFF),
+    text: Color(0xFF1B2542),
+    muted: Color(0xFF49597A),
+    mutedSoft: Color(0xFF607091),
+    line: Color(0xFFC9D7F2),
+    lineStrong: Color(0xFFAEC3EA),
+    accent: Color(0xFF3B76EB),
+    accentStrong: Color(0xFF2C60CA),
+    accentSoft: Color(0xFFDCE8FF),
+    gridLine: Color(0xFFD9E3F5),
+    gridSubline: Color(0xFFE7EEF9),
+    weekend: Color(0xFFF1F4FC),
+    currentTime: Color(0xFFC2357F),
+    reflection: Color(0xFFF6FAFF),
+    atmosphereTint: Color(0xFF7CAEFF),
+    backdropStart: Color(0xFFE8F4FF),
+    backdropMiddle: Color(0xFFF3F0FF),
+    backdropEnd: Color(0xFFE4FAFF),
   );
 
   static const dark = WeekGlassPalette(
     isDark: true,
-    atmosphereOpacity: .70,
-    canvas: Color(0xFF0A0F20),
-    sidebar: Color(0xFF10182C),
-    surface: Color(0xB8111B31),
-    surfaceSoft: Color(0x70253452),
-    surfaceHover: Color(0xD5324263),
-    text: Color(0xFFEEF3FF),
-    muted: Color(0xFFB3C1DE),
-    mutedSoft: Color(0xFF8F9FBE),
-    line: Color(0xFF354462),
-    lineStrong: Color(0xFF566789),
-    accent: Color(0xFF9CB6FF),
-    accentStrong: Color(0xFFB8CAFF),
-    accentSoft: Color(0xFF303654),
-    gridLine: Color(0xFF30405B),
-    gridSubline: Color(0xFF202D45),
-    weekend: Color(0xFF181E36),
-    currentTime: Color(0xFFF1A9D5),
+    atmosphereOpacity: .68,
+    canvas: Color(0xFF0A1022),
+    sidebar: Color(0xFF101930),
+    surface: Color(0xC2111C35),
+    surfaceSoft: Color(0x78253659),
+    surfaceHover: Color(0xDA31446A),
+    text: Color(0xFFF0F5FF),
+    muted: Color(0xFFB7C7E6),
+    mutedSoft: Color(0xFF8FA2C4),
+    line: Color(0xFF354769),
+    lineStrong: Color(0xFF566B92),
+    accent: Color(0xFF8AB6FF),
+    accentStrong: Color(0xFFA8C8FF),
+    accentSoft: Color(0xFF2E3A5E),
+    gridLine: Color(0xFF2E4060),
+    gridSubline: Color(0xFF1F2E48),
+    weekend: Color(0xFF161F38),
+    currentTime: Color(0xFFF49BD0),
+    reflection: Color(0xFFB8D4FF),
+    atmosphereTint: Color(0xFF7BA9F2),
+    backdropStart: Color(0xFF0A1128),
+    backdropMiddle: Color(0xFF121B3A),
+    backdropEnd: Color(0xFF0B2238),
   );
 
   Color get onCurrentTime => currentTime.computeLuminance() > .179
@@ -191,94 +216,153 @@ class WeekGlassPalette extends ThemeExtension<WeekGlassPalette> {
     if (skin == WeekGlassSkin.moonstone) return night ? dark : light;
     final tones = switch (skin) {
       WeekGlassSkin.amethyst => (
-        Color(0xFFEEE7F5),
-        Color(0xFF161021),
-        Color(0xFF76549C),
-        Color(0xFFD7BBF2),
-        Color(0xFFB3A0D0),
-        Color(0xFF332745),
+        lightCanvas: const Color(0xFFF4EEFF),
+        darkCanvas: const Color(0xFF130D24),
+        lightAccent: const Color(0xFF693AD1),
+        darkAccent: const Color(0xFFDDB6FF),
+        midTint: const Color(0xFFB48CF2),
+        darkSurface: const Color(0xFF352354),
+        lightStops: const (
+          Color(0xFFF2E9FF),
+          Color(0xFFFCEBFF),
+          Color(0xFFE8EEFF),
+        ),
+        darkStops: const (
+          Color(0xFF130D24),
+          Color(0xFF22133D),
+          Color(0xFF151738),
+        ),
       ),
       WeekGlassSkin.roseQuartz => (
-        Color(0xFFF5E7EC),
-        Color(0xFF21131C),
-        Color(0xFF9A4D70),
-        Color(0xFFF2BBD2),
-        Color(0xFFD7A1B7),
-        Color(0xFF482A3B),
+        lightCanvas: const Color(0xFFFFF0F6),
+        darkCanvas: const Color(0xFF210E1A),
+        lightAccent: const Color(0xFFB82D66),
+        darkAccent: const Color(0xFFFFAAD0),
+        midTint: const Color(0xFFF291B9),
+        darkSurface: const Color(0xFF4E233C),
+        lightStops: const (
+          Color(0xFFFFEBF4),
+          Color(0xFFFFF3E8),
+          Color(0xFFFCE8F8),
+        ),
+        darkStops: const (
+          Color(0xFF210E1A),
+          Color(0xFF331429),
+          Color(0xFF22122B),
+        ),
       ),
       WeekGlassSkin.champagne => (
-        Color(0xFFF3EBDD),
-        Color(0xFF211A12),
-        Color(0xFF87642C),
-        Color(0xFFF0D29D),
-        Color(0xFFD4BB8F),
-        Color(0xFF423629),
+        lightCanvas: const Color(0xFFFFF7E8),
+        darkCanvas: const Color(0xFF1F160C),
+        lightAccent: const Color(0xFF96580A),
+        darkAccent: const Color(0xFFFFD178),
+        midTint: const Color(0xFFE8B86A),
+        darkSurface: const Color(0xFF47331D),
+        lightStops: const (
+          Color(0xFFFFF6E3),
+          Color(0xFFFFF0DA),
+          Color(0xFFFDF8ED),
+        ),
+        darkStops: const (
+          Color(0xFF1F160C),
+          Color(0xFF302111),
+          Color(0xFF261810),
+        ),
       ),
       WeekGlassSkin.glacier => (
-        Color(0xFFE1EEEF),
-        Color(0xFF0D1C20),
-        Color(0xFF326F78),
-        Color(0xFFA6DCE1),
-        Color(0xFF8CBFC9),
-        Color(0xFF254149),
+        lightCanvas: const Color(0xFFE8FAFC),
+        darkCanvas: const Color(0xFF081B21),
+        lightAccent: const Color(0xFF0B6D78),
+        darkAccent: const Color(0xFF80ECF2),
+        midTint: const Color(0xFF6FD3DE),
+        darkSurface: const Color(0xFF19434D),
+        lightStops: const (
+          Color(0xFFE2F9FC),
+          Color(0xFFEBF7FF),
+          Color(0xFFE6FCF4),
+        ),
+        darkStops: const (
+          Color(0xFF081B21),
+          Color(0xFF0E2D36),
+          Color(0xFF0B2230),
+        ),
       ),
       WeekGlassSkin.graphite => (
-        Color(0xFFE9EBEE),
-        Color(0xFF15171C),
-        Color(0xFF59616D),
-        Color(0xFFD0D6DF),
-        Color(0xFFA7B0BC),
-        Color(0xFF333942),
+        lightCanvas: const Color(0xFFEFF3F8),
+        darkCanvas: const Color(0xFF12161E),
+        lightAccent: const Color(0xFF3E4D66),
+        darkAccent: const Color(0xFFC8D6EA),
+        midTint: const Color(0xFF9CB0CC),
+        darkSurface: const Color(0xFF2B3342),
+        lightStops: const (
+          Color(0xFFECF1F8),
+          Color(0xFFF6F8FC),
+          Color(0xFFE7EEF8),
+        ),
+        darkStops: const (
+          Color(0xFF12161E),
+          Color(0xFF1B222F),
+          Color(0xFF131926),
+        ),
       ),
       WeekGlassSkin.moonstone => throw StateError('Default handled above'),
     };
     Color mix(Color a, Color b, double t) => Color.lerp(a, b, t)!;
-    final canvas = night ? tones.$2 : tones.$1;
-    final reflection = night ? tones.$4 : mix(tones.$1, Colors.white, .38);
+    final canvas = night ? tones.darkCanvas : tones.lightCanvas;
+    final stops = night ? tones.darkStops : tones.lightStops;
+    final reflection = night
+        ? tones.darkAccent
+        : mix(tones.lightCanvas, Colors.white, .48);
     final foreground = night
-        ? mix(Colors.white, tones.$4, .14)
-        : mix(const Color(0xFF20232D), tones.$3, .16);
+        ? mix(Colors.white, tones.darkAccent, .12)
+        : mix(const Color(0xFF1A1F2E), tones.lightAccent, .14);
     return WeekGlassPalette(
       skin: skin,
       isDark: night,
-      atmosphereOpacity: night ? .70 : .90,
+      atmosphereOpacity: night ? .68 : .52,
       atmosphereStrength: 1,
-      cardBase: mix(canvas, tones.$6, .40).withValues(alpha: .63),
-      cardEdge: mix(canvas, tones.$6, .65).withValues(alpha: .44),
+      cardBase: mix(canvas, tones.darkSurface, .40).withValues(alpha: .63),
+      cardEdge: mix(canvas, tones.darkSurface, .65).withValues(alpha: .44),
+      backdropStart: stops.$1,
+      backdropMiddle: stops.$2,
+      backdropEnd: stops.$3,
       canvas: canvas,
-      sidebar: mix(canvas, tones.$5, night ? .08 : .12),
+      sidebar: mix(canvas, tones.midTint, night ? .09 : .11),
       surface:
           (night
-                  ? mix(canvas, tones.$6, .22)
-                  : mix(Colors.white, tones.$1, .24))
-              .withValues(alpha: night ? .88 : .91),
-      surfaceSoft: (night ? tones.$6 : Colors.white).withValues(
-        alpha: night ? .54 : .56,
+                  ? mix(canvas, tones.darkSurface, .24)
+                  : mix(Colors.white, tones.lightCanvas, .16))
+              .withValues(alpha: night ? .88 : .94),
+      surfaceSoft: (night ? tones.darkSurface : Colors.white).withValues(
+        alpha: night ? .56 : .72,
       ),
-      surfaceHover: (night ? mix(tones.$6, tones.$4, .12) : Colors.white)
-          .withValues(alpha: .96),
+      surfaceHover:
+          (night ? mix(tones.darkSurface, tones.darkAccent, .14) : Colors.white)
+              .withValues(alpha: .97),
       text: foreground,
       muted: night
-          ? mix(tones.$4, Colors.white, .22)
-          : mix(foreground, tones.$3, .42),
+          ? mix(tones.darkAccent, Colors.white, .24)
+          : mix(foreground, tones.lightAccent, .30),
       mutedSoft: night
-          ? mix(tones.$4, canvas, .23)
-          : mix(foreground, tones.$3, .62),
-      line: mix(canvas, tones.$5, night ? .30 : .45),
-      lineStrong: mix(canvas, tones.$5, night ? .62 : .72),
-      accent: night ? tones.$4 : tones.$3,
-      accentStrong: night ? mix(tones.$4, Colors.white, .12) : tones.$3,
-      accentSoft: mix(canvas, tones.$5, night ? .20 : .28),
-      gridLine: mix(canvas, tones.$5, night ? .19 : .22),
-      gridSubline: mix(canvas, tones.$5, night ? .09 : .10),
-      weekend: mix(canvas, tones.$5, .08),
-      currentTime: night ? tones.$4 : tones.$3,
+          ? mix(tones.darkAccent, canvas, .22)
+          : mix(foreground, tones.lightAccent, .50),
+      line: mix(canvas, tones.midTint, night ? .32 : .42),
+      lineStrong: mix(canvas, tones.midTint, night ? .62 : .68),
+      accent: night ? tones.darkAccent : tones.lightAccent,
+      accentStrong: night
+          ? mix(tones.darkAccent, Colors.white, .12)
+          : tones.lightAccent,
+      accentSoft: mix(canvas, tones.midTint, night ? .22 : .26),
+      gridLine: mix(canvas, tones.midTint, night ? .20 : .22),
+      gridSubline: mix(canvas, tones.midTint, night ? .10 : .10),
+      weekend: mix(canvas, tones.midTint, .07),
+      currentTime: night ? tones.darkAccent : tones.lightAccent,
       reflection: reflection,
-      atmosphereTint: tones.$5,
-      glassTop: mix(tones.$6, tones.$4, .26),
-      glassMiddle: mix(canvas, tones.$6, .40),
-      glassBottom: mix(canvas, tones.$6, .65),
-      shadow: mix(const Color(0xFF080B11), tones.$2, .42),
+      atmosphereTint: tones.midTint,
+      glassTop: mix(tones.darkSurface, tones.darkAccent, .28),
+      glassMiddle: mix(canvas, tones.darkSurface, .40),
+      glassBottom: mix(canvas, tones.darkSurface, .65),
+      shadow: mix(const Color(0xFF080B14), tones.darkCanvas, .42),
     );
   }
 
@@ -290,6 +374,9 @@ class WeekGlassPalette extends ThemeExtension<WeekGlassPalette> {
     double? atmosphereStrength,
     Color? cardBase,
     Color? cardEdge,
+    Color? backdropStart,
+    Color? backdropMiddle,
+    Color? backdropEnd,
     Color? canvas,
     Color? sidebar,
     Color? surface,
@@ -320,6 +407,9 @@ class WeekGlassPalette extends ThemeExtension<WeekGlassPalette> {
     atmosphereStrength: atmosphereStrength ?? this.atmosphereStrength,
     cardBase: cardBase ?? this.cardBase,
     cardEdge: cardEdge ?? this.cardEdge,
+    backdropStart: backdropStart ?? this.backdropStart,
+    backdropMiddle: backdropMiddle ?? this.backdropMiddle,
+    backdropEnd: backdropEnd ?? this.backdropEnd,
     canvas: canvas ?? this.canvas,
     sidebar: sidebar ?? this.sidebar,
     surface: surface ?? this.surface,
@@ -358,6 +448,9 @@ class WeekGlassPalette extends ThemeExtension<WeekGlassPalette> {
           (other.atmosphereStrength - atmosphereStrength) * t,
       cardBase: Color.lerp(cardBase, other.cardBase, t)!,
       cardEdge: Color.lerp(cardEdge, other.cardEdge, t)!,
+      backdropStart: Color.lerp(backdropStart, other.backdropStart, t)!,
+      backdropMiddle: Color.lerp(backdropMiddle, other.backdropMiddle, t)!,
+      backdropEnd: Color.lerp(backdropEnd, other.backdropEnd, t)!,
       canvas: Color.lerp(canvas, other.canvas, t)!,
       sidebar: Color.lerp(sidebar, other.sidebar, t)!,
       surface: Color.lerp(surface, other.surface, t)!,
@@ -399,23 +492,23 @@ class WeekGlassPalette extends ThemeExtension<WeekGlassPalette> {
 
   Color eventColor(String key, {bool selected = false}) {
     final pair = switch (key) {
-      'lavender' => (Color(0xFFEDE5FF), Color(0xFF60458D)),
-      'sage_green' => (Color(0xFFDDF3F0), Color(0xFF326C70)),
-      'soft_peach' => (Color(0xFFFFE9DD), Color(0xFF8D5745)),
-      'rose' => (Color(0xFFF9E2F0), Color(0xFF844D73)),
-      'warm_sand' => (Color(0xFFF8F0D6), Color(0xFF796632)),
-      'slate' => (Color(0xFFE9ECF5), Color(0xFF586582)),
-      _ => (Color(0xFFE1EEFF), Color(0xFF40628F)),
+      'lavender' => (const Color(0xFFE7CCFF), const Color(0xFF642B9E)),
+      'sage_green' => (const Color(0xFFB5F4E6), const Color(0xFF136960)),
+      'soft_peach' => (const Color(0xFFFFD5B5), const Color(0xFF9C431C)),
+      'rose' => (const Color(0xFFFFC1DF), const Color(0xFFA02460)),
+      'warm_sand' => (const Color(0xFFFFEA9E), const Color(0xFF825808)),
+      'slate' => (const Color(0xFFCEDCF8), const Color(0xFF334B7E)),
+      _ => (const Color(0xFFBEE3FF), const Color(0xFF1C579A)),
     };
     if (isDark) {
       final darkPair = switch (key) {
-        'lavender' => (Color(0xFF46355F), Color(0xFFEAD8FF)),
-        'sage_green' => (Color(0xFF234B50), Color(0xFFB9ECE8)),
-        'soft_peach' => (Color(0xFF5B403D), Color(0xFFFFDAC6)),
-        'rose' => (Color(0xFF523D58), Color(0xFFF6D1F2)),
-        'warm_sand' => (Color(0xFF514B3C), Color(0xFFF5E7BC)),
-        'slate' => (Color(0xFF3C465A), Color(0xFFE4E9F5)),
-        _ => (Color(0xFF243D58), Color(0xFFC5E3FF)),
+        'lavender' => (const Color(0xFF5A3494), const Color(0xFFF2DCFF)),
+        'sage_green' => (const Color(0xFF1B6966), const Color(0xFFC2FAF0)),
+        'soft_peach' => (const Color(0xFF884530), const Color(0xFFFFE2CF)),
+        'rose' => (const Color(0xFF883262), const Color(0xFFFFD6EC)),
+        'warm_sand' => (const Color(0xFF7B5E20), const Color(0xFFFFF0BD)),
+        'slate' => (const Color(0xFF3A4E74), const Color(0xFFE3ECFF)),
+        _ => (const Color(0xFF235690), const Color(0xFFCEE9FF)),
       };
       return selected ? darkPair.$2 : darkPair.$1;
     }

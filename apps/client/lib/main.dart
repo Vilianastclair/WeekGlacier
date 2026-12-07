@@ -145,6 +145,7 @@ class WeekGlassApp extends StatelessWidget {
               strength: controller.glassStrength,
               motion: controller.glassMotion,
               mobile: mobile,
+              cardStyle: controller.cardStyle,
               child: child!,
             ),
           ),

@@ -12,6 +12,7 @@ Future<void> openSkinPicker(
   final originalMode = controller.themeMode;
   final originalStrength = controller.glassStrength;
   final originalMotion = controller.glassMotion;
+  final originalCardStyle = controller.cardStyle;
   var accepted = false;
   try {
     accepted =
@@ -27,6 +28,7 @@ Future<void> openSkinPicker(
         themeMode: originalMode,
         glassStrength: originalStrength,
         glassMotion: originalMotion,
+        cardStyle: originalCardStyle,
       );
     }
   }
@@ -69,6 +71,7 @@ class _SkinPickerState extends State<_SkinPicker> {
     ThemeMode? mode,
     double? strength,
     bool? motion,
+    LiquidGlassCardStyle? cardStyle,
   }) {
     setState(() => error = null);
     controller.previewAppearance(
@@ -76,6 +79,7 @@ class _SkinPickerState extends State<_SkinPicker> {
       themeMode: mode ?? controller.themeMode,
       glassStrength: strength,
       glassMotion: motion,
+      cardStyle: cardStyle,
     );
   }
 
@@ -201,6 +205,7 @@ class _SkinPickerState extends State<_SkinPicker> {
                           enabled: !busy,
                           onStrength: (value) => preview(strength: value),
                           onMotion: (value) => preview(motion: value),
+                          onCardStyle: (value) => preview(cardStyle: value),
                         ),
                         if (error != null) ...[
                           const SizedBox(height: 12),
@@ -318,11 +323,13 @@ class _LightControls extends StatelessWidget {
     required this.enabled,
     required this.onStrength,
     required this.onMotion,
+    required this.onCardStyle,
   });
   final PlannerController controller;
   final bool enabled;
   final ValueChanged<double> onStrength;
   final ValueChanged<bool> onMotion;
+  final ValueChanged<LiquidGlassCardStyle> onCardStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -332,10 +339,31 @@ class _LightControls extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          '流动色光',
+          '卡片色光与材质',
           style: TextStyle(color: p.text, fontWeight: FontWeight.w600),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (final style in LiquidGlassCardStyle.values)
+              ChoiceChip(
+                key: ValueKey('card-style-${style.id}'),
+                label: Text(style.label),
+                avatar: Icon(
+                  style == LiquidGlassCardStyle.vibrant
+                      ? Icons.auto_awesome_rounded
+                      : Icons.blur_on_rounded,
+                  size: 16,
+                ),
+                selected: controller.cardStyle == style,
+                showCheckmark: false,
+                onSelected: enabled ? (_) => onCardStyle(style) : null,
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
         SizedBox(
           height: 72,
           child: Row(
@@ -344,8 +372,9 @@ class _LightControls extends StatelessWidget {
                 ('mist_blue', '专注'),
                 ('lavender', '阅读'),
                 ('sage_green', '灵感'),
+                ('rose', '复盘'),
               ]) ...[
-                if (sample.$1 != 'mist_blue') const SizedBox(width: 10),
+                if (sample.$1 != 'mist_blue') const SizedBox(width: 8),
                 Expanded(
                   child: LiquidGlassSurface.event(
                     colorKey: sample.$1,
@@ -353,7 +382,11 @@ class _LightControls extends StatelessWidget {
                       child: Text(
                         sample.$2,
                         style: TextStyle(
-                          color: p.eventColor(sample.$1, selected: true),
+                          color: controller.cardStyle ==
+                                  LiquidGlassCardStyle.vibrant
+                              ? p.text
+                              : p.eventColor(sample.$1, selected: true),
+                          fontWeight: FontWeight.w600,
                           fontSize: 13,
                         ),
                       ),
@@ -443,7 +476,7 @@ class _SkinTileState extends State<_SkinTile> {
               curve: Curves.easeOutCubic,
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: palette.canvas,
+                gradient: palette.backdropGradient,
                 borderRadius: WeekGlassGeometry.corners,
                 border: Border.all(
                   color: active ? palette.accentStrong : palette.lineStrong,
@@ -452,8 +485,8 @@ class _SkinTileState extends State<_SkinTile> {
                 boxShadow: active
                     ? [
                         BoxShadow(
-                          color: palette.accent.withValues(alpha: .14),
-                          blurRadius: 14,
+                          color: palette.accent.withValues(alpha: .20),
+                          blurRadius: 16,
                           offset: const Offset(0, 4),
                         ),
                       ]
@@ -467,7 +500,41 @@ class _SkinTileState extends State<_SkinTile> {
                       horizontal: 10,
                       vertical: 12,
                     ),
-                    decoration: palette.glassDecoration(layer: GlassLayer.card),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: palette.isDark
+                            ? [
+                                Color.lerp(
+                                  palette.glassTop,
+                                  palette.accent,
+                                  .24,
+                                )!.withValues(alpha: .68),
+                                Color.lerp(
+                                  palette.glassBottom,
+                                  palette.accent,
+                                  .18,
+                                )!.withValues(alpha: .76),
+                              ]
+                            : [
+                                Colors.white.withValues(alpha: .90),
+                                Color.lerp(
+                                  palette.accentSoft,
+                                  palette.backdropEnd,
+                                  .45,
+                                )!.withValues(alpha: .82),
+                              ],
+                      ),
+                      borderRadius: BorderRadius.circular(
+                        WeekGlassGeometry.radius - 2,
+                      ),
+                      border: Border.all(
+                        color: Colors.white.withValues(
+                          alpha: palette.isDark ? .26 : .88,
+                        ),
+                      ),
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

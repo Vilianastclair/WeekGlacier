@@ -27,6 +27,7 @@ class MobileGlassBackdrop extends StatelessWidget {
                 color: palette.canvas,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
+                    gradient: palette.backdropGradient,
                     image: DecorationImage(
                       image: const AssetImage('assets/brand/atmosphere.png'),
                       fit: BoxFit.cover,

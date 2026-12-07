@@ -14,6 +14,8 @@ uniform vec2 press;
 uniform float pressAge;
 uniform vec2 wake;
 uniform float daylightEvent;
+uniform vec3 secondaryTint;
+uniform float vibrant;
 uniform sampler2D lattice;
 out vec4 fragColor;
 
@@ -63,18 +65,32 @@ void main() {
   vec3 ice = mix(vec3(.76, .89, 1.), vec3(.65, .81, 1.), night);
   vec3 color;
   float alpha;
-  if (daylightEvent > .5) {
+  if (vibrant > .5) {
+    // Silky dual-tone flowing caustics layered over the vibrant gradient body.
+    float blend = clamp((1. - uv.y) * .68 + uv.x * .32 + (colorPool - .5) * .36, 0., 1.);
+    vec3 dual = mix(tint, secondaryTint, blend);
+    float glow = reflected * .52 + sheen * .45;
+    if (night > .5) {
+      color = mix(dual, vec3(1.), glow * .34 + max(ripple, 0.) * .25);
+      alpha = (.055 + colorPool * .14 + reflected * .17 + sheen * .075 + max(ripple, 0.) * .065) * strength;
+    } else {
+      color = mix(dual, vec3(1.), glow * .46 + max(ripple, 0.) * .30);
+      alpha = (.045 + colorPool * .135 + reflected * .165 + sheen * .08 + max(ripple, 0.) * .06) * strength;
+    }
+    alpha = clamp(max(0., alpha), 0., .58);
+  } else if (daylightEvent > .5) {
     // Carry more pigment in the moving pool and ribbon, not in a flat coat.
     // Reuse the existing field; no additional lattice sample or paint pass.
-    color = mix(tint, ice, .06 + .08 * (1. - colorPool));
+    vec3 dual = mix(tint, secondaryTint, clamp((1. - uv.y) * .6 + uv.x * .35 + (colorPool - .5) * .3, 0., 1.));
+    color = mix(dual, ice, .04 + .06 * (1. - colorPool));
     color = mix(color, vec3(1.), reflected * .075 + sheen * .09 + max(ripple, 0.) * .13);
-    alpha = (.026 + colorPool * .155 + reflected * .184 + sheen * .021 + max(ripple, 0.) * .05) * strength;
+    alpha = (.030 + colorPool * .165 + reflected * .190 + sheen * .022 + max(ripple, 0.) * .05) * strength;
   } else {
-    color = mix(tint * mix(.80, 1., night), ice, .16 + .32 * field(p + drift * .6));
+    color = mix(tint * mix(.78, 1., night), ice, .16 + .32 * field(p + drift * .6));
     color = mix(color, vec3(1.), reflected * mix(.08, .34, night) + sheen * .16 + max(ripple, 0.) * .13);
     alpha = (.018 + colorPool * mix(.055, .16, night) + reflected * mix(.175, .07, night) + sheen * .025 + max(ripple, 0.) * .05) * strength;
     alpha *= mix(1., 1.12, night);
-    alpha *= mix(1., .58, background);
+    alpha *= mix(1., .52, background);
   }
   fragColor = vec4(color * alpha, alpha); // Flutter requires premultiplied RGB.
 }

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import 'weekglass_geometry.dart';
+import 'weekglass_skin.dart';
 
 /// Shared material resources. A shader instance belongs to one painted surface;
 /// the compiled program and animation clock are shared by the whole window.
@@ -73,25 +74,141 @@ abstract final class LiquidGlass {
       value.isFinite ? value.clamp(0, maxStrength) : defaultStrength;
 
   static Color tint(String key) => switch (key) {
-    'lavender' => const Color.fromRGBO(179, 122, 230, 1),
-    'sage_green' => const Color.fromRGBO(87, 186, 189, 1),
-    'soft_peach' => const Color.fromRGBO(239, 163, 122, 1),
-    'rose' => const Color.fromRGBO(224, 133, 179, 1),
-    'warm_sand' => const Color.fromRGBO(213, 182, 97, 1),
-    'slate' => const Color.fromRGBO(149, 168, 199, 1),
-    _ => const Color.fromRGBO(107, 166, 250, 1),
+    'lavender' => const Color.fromRGBO(190, 126, 250, 1),
+    'sage_green' => const Color.fromRGBO(68, 212, 198, 1),
+    'soft_peach' => const Color.fromRGBO(255, 162, 108, 1),
+    'rose' => const Color.fromRGBO(250, 120, 184, 1),
+    'warm_sand' => const Color.fromRGBO(245, 200, 78, 1),
+    'slate' => const Color.fromRGBO(138, 168, 232, 1),
+    _ => const Color.fromRGBO(94, 174, 255, 1),
   };
 
   /// Pigments for daylight event glass, before mixing with the lake light.
-  /// The dark material keeps its original palette.
   static Color daylightEventTint(String key) => switch (key) {
-    'lavender' => const Color(0xFFA34FED),
-    'sage_green' => const Color(0xFF29A9A5),
-    'soft_peach' => const Color(0xFFF67B4E),
-    'rose' => const Color(0xFFE14E89),
-    'warm_sand' => const Color(0xFFDEAB32),
-    'slate' => const Color(0xFF798598),
-    _ => const Color(0xFF3F87F4),
+    'lavender' => const Color(0xFFB35BFF),
+    'sage_green' => const Color(0xFF22C7B4),
+    'soft_peach' => const Color(0xFFFF864A),
+    'rose' => const Color(0xFFFF4E9B),
+    'warm_sand' => const Color(0xFFF2B622),
+    'slate' => const Color(0xFF6B8EE0),
+    _ => const Color(0xFF3A9BFF),
+  };
+
+  /// Harmonious neighboring pigment for dual-tone flowing gradients in daylight.
+  static Color daylightSecondaryTint(String key) => switch (key) {
+    'lavender' => const Color(0xFFE77DFF),
+    'sage_green' => const Color(0xFF6CF0CA),
+    'soft_peach' => const Color(0xFFFFBE6E),
+    'rose' => const Color(0xFFFF8EC4),
+    'warm_sand' => const Color(0xFFFFDF6B),
+    'slate' => const Color(0xFF9FB4F5),
+    _ => const Color(0xFF62D8FF),
+  };
+
+  /// Harmonious neighboring pigment for dual-tone flowing gradients at night.
+  static Color darkSecondaryTint(String key) => switch (key) {
+    'lavender' => const Color(0xFFE58FFF),
+    'sage_green' => const Color(0xFF5CF2D6),
+    'soft_peach' => const Color(0xFFFFB57A),
+    'rose' => const Color(0xFFFF8EC8),
+    'warm_sand' => const Color(0xFFFFDB70),
+    'slate' => const Color(0xFFA8C2FF),
+    _ => const Color(0xFF66DCFF),
+  };
+
+  /// Luminous dual-tone gradient stops for vibrant daylight event cards.
+  static ({Color top, Color bottom, Color rim, Color glow})
+  vibrantLightGradient(String key) => switch (key) {
+    'lavender' => (
+      top: const Color(0xFFF6E4FF),
+      bottom: const Color(0xFFD89EFF),
+      rim: const Color(0xFFC07BFF),
+      glow: const Color(0xFFAE5EFF),
+    ),
+    'sage_green' => (
+      top: const Color(0xFFD6FDF3),
+      bottom: const Color(0xFF7CEBD7),
+      rim: const Color(0xFF3CD4BA),
+      glow: const Color(0xFF22C9AD),
+    ),
+    'soft_peach' => (
+      top: const Color(0xFFFFEEDD),
+      bottom: const Color(0xFFFFBA87),
+      rim: const Color(0xFFFF9654),
+      glow: const Color(0xFFFF843E),
+    ),
+    'rose' => (
+      top: const Color(0xFFFFE1EF),
+      bottom: const Color(0xFFFF9AC8),
+      rim: const Color(0xFFFF6EB1),
+      glow: const Color(0xFFFF55A2),
+    ),
+    'warm_sand' => (
+      top: const Color(0xFFFFF8C6),
+      bottom: const Color(0xFFFFDA6E),
+      rim: const Color(0xFFF2BE36),
+      glow: const Color(0xFFF5B722),
+    ),
+    'slate' => (
+      top: const Color(0xFFE7F0FF),
+      bottom: const Color(0xFFB3C9F7),
+      rim: const Color(0xFF83A3EB),
+      glow: const Color(0xFF6B8EE6),
+    ),
+    _ => (
+      top: const Color(0xFFDCF3FF),
+      bottom: const Color(0xFF94CEFF),
+      rim: const Color(0xFF62B3FF),
+      glow: const Color(0xFF42A2FF),
+    ),
+  };
+
+  /// Luminous aurora-jewel gradient stops for vibrant dark-mode event cards.
+  static ({Color top, Color bottom, Color rim, Color glow}) vibrantDarkGradient(
+    String key,
+  ) => switch (key) {
+    'lavender' => (
+      top: const Color(0xFF593199),
+      bottom: const Color(0xFF8C52E0),
+      rim: const Color(0xFFE6BDFF),
+      glow: const Color(0xFFC080FF),
+    ),
+    'sage_green' => (
+      top: const Color(0xFF136661),
+      bottom: const Color(0xFF1FA396),
+      rim: const Color(0xFF86FAE8),
+      glow: const Color(0xFF3CE0CA),
+    ),
+    'soft_peach' => (
+      top: const Color(0xFF85382B),
+      bottom: const Color(0xFFC95A3A),
+      rim: const Color(0xFFFFC299),
+      glow: const Color(0xFFFF925C),
+    ),
+    'rose' => (
+      top: const Color(0xFF852960),
+      bottom: const Color(0xFFCC408C),
+      rim: const Color(0xFFFFAED8),
+      glow: const Color(0xFFFF6BB8),
+    ),
+    'warm_sand' => (
+      top: const Color(0xFF785514),
+      bottom: const Color(0xFFB8831C),
+      rim: const Color(0xFFFFE68C),
+      glow: const Color(0xFFFFCA47),
+    ),
+    'slate' => (
+      top: const Color(0xFF344A75),
+      bottom: const Color(0xFF5575B0),
+      rim: const Color(0xFFBCD3FF),
+      glow: const Color(0xFF84A8F2),
+    ),
+    _ => (
+      top: const Color(0xFF1E5594),
+      bottom: const Color(0xFF2E84DB),
+      rim: const Color(0xFF8CD0FF),
+      glow: const Color(0xFF52B0FF),
+    ),
   };
 
   static double phase(String key) => switch (key) {
@@ -115,19 +232,23 @@ class LiquidGlassScope extends StatefulWidget {
     this.strength = LiquidGlass.defaultStrength,
     this.motion = true,
     this.mobile = false,
+    this.cardStyle = LiquidGlassCardStyle.vibrant,
   });
   final Widget child;
   final double strength;
   final bool motion;
   final bool mobile;
+  final LiquidGlassCardStyle cardStyle;
 
   /// Reads local material preferences without subscribing to animation ticks.
-  static ({double strength, bool motion}) settingsOf(BuildContext context) {
+  static ({double strength, bool motion, LiquidGlassCardStyle cardStyle})
+  settingsOf(BuildContext context) {
     final current = context
         .dependOnInheritedWidgetOfExactType<_LiquidMaterial>();
     return (
       strength: current?.strength ?? LiquidGlass.defaultStrength,
       motion: current?.motion ?? !MediaQuery.disableAnimationsOf(context),
+      cardStyle: current?.cardStyle ?? LiquidGlassCardStyle.vibrant,
     );
   }
 
@@ -169,6 +290,7 @@ class _LiquidGlassScopeState extends State<LiquidGlassScope>
       mobile: widget.mobile,
       strength: LiquidGlass.normalizeStrength(widget.strength),
       motion: motion,
+      cardStyle: widget.cardStyle,
       child: widget.child,
     );
   }
@@ -242,6 +364,7 @@ class _LiquidMaterial extends InheritedWidget {
     required this.mobile,
     required this.strength,
     required this.motion,
+    required this.cardStyle,
     required super.child,
   });
   final _LakeClock clock;
@@ -249,6 +372,7 @@ class _LiquidMaterial extends InheritedWidget {
   final bool mobile;
   final double strength;
   final bool motion;
+  final LiquidGlassCardStyle cardStyle;
 
   @override
   bool updateShouldNotify(_LiquidMaterial oldWidget) =>
@@ -256,6 +380,7 @@ class _LiquidMaterial extends InheritedWidget {
       mobile != oldWidget.mobile ||
       strength != oldWidget.strength ||
       motion != oldWidget.motion ||
+      cardStyle != oldWidget.cardStyle ||
       clock != oldWidget.clock;
 }
 
@@ -359,7 +484,8 @@ class LiquidGlassSurface extends StatefulWidget {
     required this.child,
     this.background = false,
     this.active = true,
-  }) : _event = false;
+  }) : _event = false,
+       elevated = false;
 
   /// A calendar card or a swatch of its category glass.
   const LiquidGlassSurface.event({
@@ -367,11 +493,13 @@ class LiquidGlassSurface extends StatefulWidget {
     required this.colorKey,
     required this.child,
     this.active = true,
+    this.elevated = false,
   }) : background = false,
        _event = true;
 
   final bool background;
   final bool _event;
+  final bool elevated;
 
   /// Whether this surface listens to the shared material clock. Offscreen
   /// callers can retain its content and gestures without repainting its optics.
@@ -414,6 +542,9 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
     }
     final dark = Theme.of(context).brightness == Brightness.dark;
     final daylightEvent = widget._event && !dark;
+    final cardStyle = material?.cardStyle ?? LiquidGlassCardStyle.vibrant;
+    final vibrantEvent =
+        widget._event && cardStyle == LiquidGlassCardStyle.vibrant;
     final motion = widget.active && (material?.motion ?? false);
     if (widget.active) {
       inactiveTime = null;
@@ -478,11 +609,21 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
                           shader: shader,
                           dark: dark,
                           daylightEvent: daylightEvent,
+                          vibrantEvent: vibrantEvent,
+                          elevated: widget.elevated,
+                          colorKey: widget.colorKey,
                           tint: widget.background
                               ? Theme.of(context).colorScheme.primary
                               : daylightEvent
                               ? LiquidGlass.daylightEventTint(widget.colorKey)
                               : LiquidGlass.tint(widget.colorKey),
+                          secondaryTint: widget.background
+                              ? Theme.of(context).colorScheme.secondary
+                              : daylightEvent
+                              ? LiquidGlass.daylightSecondaryTint(
+                                  widget.colorKey,
+                                )
+                              : LiquidGlass.darkSecondaryTint(widget.colorKey),
                           phase: LiquidGlass.phase(widget.colorKey),
                           strength:
                               material?.strength ?? LiquidGlass.defaultStrength,
@@ -550,7 +691,11 @@ class _LakePainter extends CustomPainter {
     required this.shader,
     required this.dark,
     required this.daylightEvent,
+    required this.vibrantEvent,
+    required this.elevated,
+    required this.colorKey,
     required this.tint,
+    required this.secondaryTint,
     required this.phase,
     required this.strength,
     required this.motion,
@@ -562,8 +707,15 @@ class _LakePainter extends CustomPainter {
   final bool active;
   final double? inactiveTime;
   final ui.FragmentShader? shader;
-  final bool dark, motion, background, mobile, daylightEvent;
-  final Color tint;
+  final bool dark,
+      motion,
+      background,
+      mobile,
+      daylightEvent,
+      vibrantEvent,
+      elevated;
+  final String colorKey;
+  final Color tint, secondaryTint;
   final double phase, strength;
   final _LakePointer pointer;
 
@@ -578,19 +730,45 @@ class _LakePainter extends CustomPainter {
       canvas.save();
       canvas.clipRRect(shape);
     }
-    final body = LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      stops: const [0, .65, 1],
-      colors: dark
-          ? const [Color(0x17D5DFFF), Color(0x079CACE0), Color(0x0BC8D6FF)]
-          : [
-              Colors.white.withValues(alpha: .28),
-              Colors.white.withValues(alpha: .055),
-              Colors.white.withValues(alpha: .17),
-            ],
-    );
-    if (!background) {
+    final useVibrant = vibrantEvent && strength > 0;
+    if (useVibrant) {
+      final stops = dark
+          ? LiquidGlass.vibrantDarkGradient(colorKey)
+          : LiquidGlass.vibrantLightGradient(colorKey);
+      // Scale smoothly with strength so 0% stays bare glass, 72% (default) is
+      // crisp and lively, and 125% delivers maximum saturation.
+      final power = (strength / LiquidGlass.defaultStrength).clamp(0.0, 1.35);
+      final baseAlpha = dark
+          ? (0.72 + (power - 1.0) * 0.14).clamp(0.0, 0.88)
+          : (0.86 + (power - 1.0) * 0.08).clamp(0.0, 0.96);
+      final fillAlpha = power < 1.0 ? baseAlpha * math.pow(power, .65) : baseAlpha;
+      final mid = Color.lerp(stops.top, stops.bottom, .46)!;
+      final gradient = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        stops: const [0, .48, 1],
+        colors: [
+          stops.top.withValues(alpha: (fillAlpha * (dark ? .86 : .94)).clamp(0, 1)),
+          mid.withValues(alpha: fillAlpha.clamp(0, 1)),
+          stops.bottom.withValues(
+            alpha: (fillAlpha * (dark ? 1.04 : 1.02)).clamp(0, 1),
+          ),
+        ],
+      );
+      canvas.drawRect(rect, Paint()..shader = gradient.createShader(rect));
+    } else if (!background) {
+      final body = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        stops: const [0, .65, 1],
+        colors: dark
+            ? const [Color(0x17D5DFFF), Color(0x079CACE0), Color(0x0BC8D6FF)]
+            : [
+                Colors.white.withValues(alpha: .28),
+                Colors.white.withValues(alpha: .055),
+                Colors.white.withValues(alpha: .17),
+              ],
+      );
       canvas.drawRect(rect, Paint()..shader = body.createShader(rect));
     }
     final time = inactiveTime ?? clock?.seconds ?? 0;
@@ -617,6 +795,10 @@ class _LakePainter extends CustomPainter {
         motion ? pointer.target.dx - pointer.current.dx : 0.0,
         motion ? pointer.target.dy - pointer.current.dy : 0.0,
         daylightEvent ? 1.0 : 0.0,
+        secondaryTint.r,
+        secondaryTint.g,
+        secondaryTint.b,
+        useVibrant ? 1.0 : 0.0,
       ];
       for (var i = 0; i < values.length; i++) {
         effect.setFloat(i, values[i]);
@@ -626,24 +808,75 @@ class _LakePainter extends CustomPainter {
       canvas.drawRect(
         rect,
         Paint()
-          ..shader = RadialGradient(
-            center: const Alignment(-.3, -.2),
-            radius: 1.1,
+          ..shader = LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
             colors: [
-              tint.withValues(alpha: (daylightEvent ? .27 : .13) * strength),
-              tint.withValues(alpha: (daylightEvent ? .04 : .025) * strength),
+              tint.withValues(
+                alpha: (useVibrant ? .18 : (daylightEvent ? .27 : .13)) *
+                    strength,
+              ),
+              secondaryTint.withValues(
+                alpha: (useVibrant ? .24 : (daylightEvent ? .08 : .04)) *
+                    strength,
+              ),
+            ],
+          ).createShader(rect),
+      );
+    }
+    if (useVibrant) {
+      // Subtle top crystal sheen gives tactile glass polish without clouding pigment.
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            stops: const [0, .38],
+            colors: [
+              Colors.white.withValues(
+                alpha: dark
+                    ? (elevated ? .22 : .14)
+                    : (elevated ? .48 : .36),
+              ),
+              Colors.white.withValues(alpha: 0),
             ],
           ).createShader(rect),
       );
     }
     if (!background) {
-      canvas.drawRRect(
-        shape.deflate(.5),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1
-          ..color = Colors.white.withValues(alpha: dark ? .259 : .74),
-      );
+      if (useVibrant) {
+        final stops = dark
+            ? LiquidGlass.vibrantDarkGradient(colorKey)
+            : LiquidGlass.vibrantLightGradient(colorKey);
+        canvas.drawRRect(
+          shape.deflate(elevated ? .7 : .5),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = elevated ? 1.4 : 1.0
+            ..shader = LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: dark
+                  ? [
+                      Colors.white.withValues(alpha: elevated ? .66 : .46),
+                      stops.rim.withValues(alpha: elevated ? .58 : .34),
+                    ]
+                  : [
+                      Colors.white.withValues(alpha: elevated ? .96 : .88),
+                      stops.rim.withValues(alpha: elevated ? .78 : .44),
+                    ],
+            ).createShader(rect),
+        );
+      } else {
+        canvas.drawRRect(
+          shape.deflate(.5),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1
+            ..color = Colors.white.withValues(alpha: dark ? .259 : .74),
+        );
+      }
     }
     if (!mobile) canvas.restore();
   }
@@ -656,7 +889,11 @@ class _LakePainter extends CustomPainter {
       shader != oldDelegate.shader ||
       dark != oldDelegate.dark ||
       daylightEvent != oldDelegate.daylightEvent ||
+      vibrantEvent != oldDelegate.vibrantEvent ||
+      elevated != oldDelegate.elevated ||
+      colorKey != oldDelegate.colorKey ||
       tint != oldDelegate.tint ||
+      secondaryTint != oldDelegate.secondaryTint ||
       phase != oldDelegate.phase ||
       strength != oldDelegate.strength ||
       motion != oldDelegate.motion ||
