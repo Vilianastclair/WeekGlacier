@@ -75,7 +75,7 @@ def test_portal_signup_unverified_login_and_paid_verification(client, delivery, 
     assert not delivery
     home = client.get('/account')
     assert home.status_code == 200
-    assert all(item in home.text for item in ('未开通', '1.00', '9.99', '365 天', '微信单次支付', CLOUD_SOURCE_URL))
+    assert all(item in home.text for item in ('未开通', '2.99', '29.90', '365 天', '微信单次支付', CLOUD_SOURCE_URL))
     assert client.get('/v1/me/entitlements').status_code == 401  # cookie is not a bearer token
     assert client.get('/account/admin').status_code == 403
     with connect() as conn:

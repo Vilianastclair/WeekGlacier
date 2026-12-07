@@ -227,7 +227,7 @@ void main() {
           ),
         );
         await advance();
-        await tester.tap(find.text(mobile ? '软件更新' : '软件与通知'));
+        await tester.tap(find.text(mobile ? '软件更新' : '通知与更新'));
         await advance();
       }
       await tester.runAsync(() => service.checkOnStartup());

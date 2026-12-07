@@ -87,7 +87,7 @@ void main() {
               : find.bySemanticsLabel('设置'),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.text('日历与外观'));
+        await tester.tap(find.text('作息与视图'));
         await tester.pumpAndSettle();
         await _setHour(tester, '起床 07:00', '9');
         await _setHour(tester, '入睡 23:00', '17');

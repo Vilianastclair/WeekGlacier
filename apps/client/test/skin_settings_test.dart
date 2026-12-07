@@ -9,6 +9,7 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 import 'package:weekglass/app/windows_window_motion.dart';
 import 'package:weekglass/features/planner/planner_controller.dart';
 import 'package:weekglass/features/planner/planner_settings_dialog.dart';
+import 'package:weekglass/features/planner/sidebar_action.dart';
 import 'package:weekglass/features/planner/skin_picker_dialog.dart';
 import 'package:weekglass_data/weekglass_data.dart';
 import 'package:weekglass_design_system/weekglass_design_system.dart';
@@ -228,7 +229,7 @@ void main() {
     );
   }
 
-  testWidgets('skin dialog preserves unsaved parent sleep settings', (
+  testWidgets('skin dialog preserves unsaved parent appearance settings', (
     tester,
   ) async {
     _size(tester, const Size(1000, 900));
@@ -236,20 +237,20 @@ void main() {
     await tester.pumpWidget(_host(c));
     await tester.tap(find.text('打开设置'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('日历与外观'));
+    await tester.tap(find.text('外观与布局'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('睡眠时段'));
+    final initial = c.sidebarActions.contains(SidebarAction.importEvents);
+    await tester.tap(find.byKey(const ValueKey('sidebar-importEvents')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('appearance-settings')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('skin-amethyst')));
     await tester.tap(find.text('保存外观'));
     await tester.pumpAndSettle();
-    expect(find.text('入睡 23:00'), findsNothing);
-    expect(c.sleep.enabled, isTrue);
+    expect(c.sidebarActions.contains(SidebarAction.importEvents), initial);
     await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
-    expect(c.sleep.enabled, isFalse);
+    expect(c.sidebarActions.contains(SidebarAction.importEvents), !initial);
     expect(c.skin, WeekGlassSkin.amethyst);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());

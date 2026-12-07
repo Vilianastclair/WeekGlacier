@@ -51,8 +51,8 @@ void main() {
       expect(find.byTooltip('打开设置'), findsOneWidget);
       await tester.tap(find.byTooltip('打开设置'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('快捷操作'));
-      await tester.tap(find.text('快捷操作'));
+      await tester.ensureVisible(find.text('外观与布局'));
+      await tester.tap(find.text('外观与布局'));
       await tester.pumpAndSettle();
       final appearance = find.byKey(const ValueKey('sidebar-appearance'));
       await tester.ensureVisible(appearance);
@@ -142,7 +142,7 @@ void main() {
       expect(entry.hitTestable(), findsOneWidget);
       expect(cta, findsNothing);
       expect(find.text('未连接'), findsOneWidget);
-      await _tap(tester, find.text('快捷操作'));
+      await _tap(tester, find.text('外观与布局'));
       final cloudToggle = find.byKey(const ValueKey('sidebar-cloud'));
       expect(tester.widget<CheckboxListTile>(cloudToggle).value, isTrue);
       await _tap(tester, cloudToggle);

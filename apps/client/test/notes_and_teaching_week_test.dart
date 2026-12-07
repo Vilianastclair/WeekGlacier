@@ -243,7 +243,7 @@ void main() {
       await tester.pumpAndSettle();
       openPlannerSettings(tester.element(find.byType(Scaffold)), c);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('日历与外观'));
+      await tester.tap(find.text('作息与视图'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('show-teaching-week')), findsNothing);
       await tester.tap(find.text('取消'));
@@ -265,7 +265,7 @@ void main() {
       expect(c.teachingWeekLabel, '第 1 学期 第 10 周');
       openPlannerSettings(tester.element(find.byType(Scaffold)), c);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('日历与外观'));
+      await tester.tap(find.text('作息与视图'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('show-teaching-week')));
       await tester.tap(find.text('保存'));

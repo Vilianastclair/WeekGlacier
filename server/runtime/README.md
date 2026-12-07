@@ -68,7 +68,7 @@ live run --no-deps --rm -T api python -c \
 live up -d --no-deps --wait --wait-timeout 90 api
 ```
 
-The SMTP check uses TLS and authenticates without sending a message. Before enabling new purchases, inspect the Live catalog with `WaffoLive.load()` and `catalog_amount()` (100 fen monthly, 999 fen annually); this creates no orders. After switching, verify `/healthz`, `/v1/server-info`, existing account login, and the intended checkout and email routes. If mail is unavailable after email registration has opened, keep the new image and Waffo overlay, remove only the SMTP overlay, and replace only `api`. Existing logins, email-password registration, and purchased sync continue to work. Do not switch to an image that cannot sign in users who have registered with email.
+The SMTP check uses TLS and authenticates without sending a message. Before enabling new purchases, inspect the Live catalog with `WaffoLive.load()` and `catalog_amount()` (299 fen monthly, 2990 fen annually); this creates no orders. After switching, verify `/healthz`, `/v1/server-info`, existing account login, and the intended checkout and email routes. If mail is unavailable after email registration has opened, keep the new image and Waffo overlay, remove only the SMTP overlay, and replace only `api`. Existing logins, email-password registration, and purchased sync continue to work. Do not switch to an image that cannot sign in users who have registered with email.
 
 ### Manage hosted accounts
 

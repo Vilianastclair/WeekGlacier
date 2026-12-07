@@ -677,6 +677,10 @@ def _check_waffo(request, form):
         problem(400, 'invalid_request')
     with connect() as conn:
         _prove_owner(conn, request, form)
+    # Hot-reload live Waffo offer verification so SKU price updates take effect immediately.
+    fresh = waffo_runtime.configured()
+    if fresh is not None:
+        request.app.state.billing = fresh
     diag = waffo_runtime.live_diagnostics(request.app.state.billing)
     notice = 'waffo_ok' if diag['ok'] else 'waffo_fail'
     return _go(pages._url('/account/admin/service', notice=notice, summary=diag['summary']))

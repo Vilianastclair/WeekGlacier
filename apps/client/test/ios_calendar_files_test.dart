@@ -170,7 +170,7 @@ void main() {
       final save = find.widgetWithText(FilledButton, '导出');
       await tester.tap(find.byKey(const ValueKey('mobile-action-settings')));
       await tester.pumpAndSettle();
-      await tapText('本机日程');
+      await tapText('导入与导出');
       expect(find.text('导入课表'), findsNothing);
       await tapText('导入日程');
       expect(choose, findsOneWidget);

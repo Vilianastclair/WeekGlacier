@@ -30,10 +30,10 @@ Future<void> openPlannerSettings(
 
 enum _SettingsPage {
   home('设置'),
-  calendar('日历与外观'),
-  shortcuts('快捷操作'),
-  data('本机日程'),
-  system('软件与通知');
+  appearance('外观与布局'),
+  schedule('作息与视图'),
+  data('导入与导出'),
+  system('通知与更新');
 
   const _SettingsPage(this.label);
   final String label;
@@ -65,7 +65,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
     _ => page.label,
   };
   bool get _editable => switch (_page) {
-    _SettingsPage.calendar || _SettingsPage.shortcuts => true,
+    _SettingsPage.appearance || _SettingsPage.schedule => true,
     _SettingsPage.system => _desktop,
     _ => false,
   };
@@ -136,7 +136,9 @@ class _SettingsDialogState extends State<_SettingsDialog> {
     });
     try {
       switch (_page) {
-        case _SettingsPage.calendar:
+        case _SettingsPage.appearance:
+          await controller.saveSidebarActions(_shortcuts);
+        case _SettingsPage.schedule:
           if (_sleepEnabled != _originalSleep.enabled ||
               _sleep != _originalSleep.sleepMinute ||
               _wake != _originalSleep.wakeMinute) {
@@ -151,8 +153,6 @@ class _SettingsDialogState extends State<_SettingsDialog> {
           if (controller.hasTeachingCalendar) {
             await controller.setTeachingWeekVisible(_showTeachingWeek);
           }
-        case _SettingsPage.shortcuts:
-          await controller.saveSidebarActions(_shortcuts);
         case _SettingsPage.system:
           await controller.setNotificationsEnabled(_notifications);
         case _SettingsPage.home || _SettingsPage.data:
@@ -217,8 +217,8 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                 children: [
                   ...switch (_page) {
                     _SettingsPage.home => _homeContent(context),
-                    _SettingsPage.calendar => _calendarContent(context),
-                    _SettingsPage.shortcuts => _shortcutContent(context),
+                    _SettingsPage.appearance => _appearanceContent(context),
+                    _SettingsPage.schedule => _scheduleContent(context),
                     _SettingsPage.data => _dataContent(context),
                     _SettingsPage.system => _systemContent(context),
                   },
@@ -300,25 +300,27 @@ class _SettingsDialogState extends State<_SettingsDialog> {
           children: [
             _SettingsRow(
               icon: Icons.palette_outlined,
-              title: _SettingsPage.calendar.label,
-              subtitle: '皮肤与睡眠时段',
-              onTap: () => _open(_SettingsPage.calendar),
+              title: _SettingsPage.appearance.label,
+              subtitle: _desktop ? '皮肤、深浅色与侧边栏' : '皮肤、深浅色与快捷栏',
+              onTap: () => _open(_SettingsPage.appearance),
             ),
             _SettingsRow(
-              icon: Icons.dashboard_customize_outlined,
-              title: _SettingsPage.shortcuts.label,
-              subtitle: _desktop ? '自定义侧边栏' : '自定义底部和更多菜单',
-              onTap: () => _open(_SettingsPage.shortcuts),
+              icon: Icons.bedtime_outlined,
+              title: _SettingsPage.schedule.label,
+              subtitle: controller.hasTeachingCalendar
+                  ? '睡眠时段与教学周显示'
+                  : '睡眠时段与清醒范围',
+              onTap: () => _open(_SettingsPage.schedule),
             ),
             _SettingsRow(
-              icon: Icons.calendar_month_outlined,
+              icon: Icons.import_export_rounded,
               title: _SettingsPage.data.label,
-              subtitle: '导入与导出',
+              subtitle: _iPhone ? 'ICS、CSV、JSON 与 PDF' : '文件、课表与打印 PDF',
               onTap: () => _open(_SettingsPage.data),
             ),
             if (!_iPhone)
               _SettingsRow(
-                icon: Icons.settings_suggest_outlined,
+                icon: Icons.notifications_none_rounded,
                 title: _pageLabel(_SettingsPage.system),
                 subtitle: _windows
                     ? '日程提醒与软件更新'
@@ -335,7 +337,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
     ];
   }
 
-  List<Widget> _calendarContent(BuildContext context) => [
+  List<Widget> _appearanceContent(BuildContext context) => [
     _SettingsRow(
       key: const ValueKey('appearance-settings'),
       icon: Icons.water_drop_outlined,
@@ -349,6 +351,36 @@ class _SettingsDialogState extends State<_SettingsDialog> {
       onTap: _saving ? null : () => openSkinPicker(context, controller),
     ),
     const Divider(height: 24),
+    Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(
+        _desktop ? '选择侧边栏要显示的工具。设置始终保留。' : '选择底部和更多菜单的工具。设置始终保留。',
+        style: Theme.of(context).textTheme.bodyMedium,
+      ),
+    ),
+    for (final action in SidebarAction.values)
+      if (action.availableOn(Theme.of(context).platform) &&
+          (action != SidebarAction.view || !_desktop) &&
+          (action != SidebarAction.cloud || controller.cloud != null))
+        CheckboxListTile(
+          key: ValueKey('sidebar-${action.name}'),
+          contentPadding: EdgeInsets.zero,
+          secondary: Icon(action.icon, size: 19),
+          title: Text(action.label),
+          value: _shortcuts.contains(action),
+          onChanged: _saving
+              ? null
+              : (value) => setState(() {
+                  if (value == true) {
+                    _shortcuts.add(action);
+                  } else {
+                    _shortcuts.remove(action);
+                  }
+                }),
+        ),
+  ];
+
+  List<Widget> _scheduleContent(BuildContext context) => [
     SwitchListTile.adaptive(
       contentPadding: EdgeInsets.zero,
       title: const Text('睡眠时段'),
@@ -397,36 +429,6 @@ class _SettingsDialogState extends State<_SettingsDialog> {
             : (value) => setState(() => _showTeachingWeek = value!),
       ),
     ],
-  ];
-
-  List<Widget> _shortcutContent(BuildContext context) => [
-    Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Text(
-        _desktop ? '选择侧边栏要显示的工具。设置始终保留。' : '选择底部和更多菜单的工具。设置始终保留。',
-        style: Theme.of(context).textTheme.bodyMedium,
-      ),
-    ),
-    for (final action in SidebarAction.values)
-      if (action.availableOn(Theme.of(context).platform) &&
-          (action != SidebarAction.view || !_desktop) &&
-          (action != SidebarAction.cloud || controller.cloud != null))
-        CheckboxListTile(
-          key: ValueKey('sidebar-${action.name}'),
-          contentPadding: EdgeInsets.zero,
-          secondary: Icon(action.icon, size: 19),
-          title: Text(action.label),
-          value: _shortcuts.contains(action),
-          onChanged: _saving
-              ? null
-              : (value) => setState(() {
-                  if (value == true) {
-                    _shortcuts.add(action);
-                  } else {
-                    _shortcuts.remove(action);
-                  }
-                }),
-        ),
   ];
 
   List<Widget> _dataContent(BuildContext context) => [

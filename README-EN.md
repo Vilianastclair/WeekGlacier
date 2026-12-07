@@ -13,7 +13,7 @@ WeekGlacier is a local-first weekly calendar for Windows, macOS, Android, and iP
 
 [GitHub releases](https://github.com/Vilianastclair/WeekGlacier/releases) | [Website](https://cloud.viliana.cn/) | [简体中文](README.md)
 
-**Windows:** Run the EXE installer. Check for updates under Settings → Software and notifications. When the download is ready, choose whether to restart.
+**Windows:** Run the EXE installer. Check for updates under Settings → Notifications and updates. When the download is ready, choose whether to restart.
 
 **macOS:** Open the DMG and drag WeekGlacier to Applications. Future updates install from the app. This release is not notarized by Apple. If macOS cannot verify the developer on first launch, use [Apple’s instructions](https://support.apple.com/en-us/102445) to allow WeekGlacier.
 
@@ -32,7 +32,7 @@ WeekGlacier is a local-first weekly calendar for Windows, macOS, Android, and iP
 
 ## Use WeekGlacier Cloud
 
-Open **Settings → Cloud services → Subscribe to cloud** to buy a plan in your browser. Then return to Cloud services and sign in with the same account. Sync starts after you confirm the calendar merge. Plans cost ¥1.00 for 30 days or ¥9.99 for 365 days, paid once with WeChat Pay. Neither plan renews automatically.
+Open **Settings → Cloud services → Subscribe to cloud** to buy a plan in your browser. Then return to Cloud services and sign in with the same account. Sync starts after you confirm the calendar merge. Plans cost ¥2.99 for 30 days or ¥29.90 for 365 days, paid once with WeChat Pay. Neither plan renews automatically.
 
 Visit [your cloud account](https://cloud.viliana.cn/account) to manage orders, devices, and account security. When your subscription ends, cloud sync pauses and your local calendar keeps working. You can export your cloud calendar from the account site.
 

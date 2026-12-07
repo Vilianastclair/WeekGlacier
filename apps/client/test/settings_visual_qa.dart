@@ -211,7 +211,7 @@ void main() {
         if (!mobile) {
           await tester.tap(find.text('完成'));
           await advance();
-          await tester.tap(find.text('日历与外观'));
+          await tester.tap(find.text('作息与视图'));
           await advance();
           await capture('calendar-settings');
           await tester.tap(find.byTooltip('返回设置'));

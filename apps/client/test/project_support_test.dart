@@ -36,7 +36,7 @@ void main() {
         final position = tester.state<ScrollableState>(scrollable).position;
         final github = _projectButton(_githubLabel);
         final sponsor = _projectButton(_sponsorLabel);
-        final calendar = find.text('日历与外观');
+        final calendar = find.text('外观与布局');
         final viewport = tester.getRect(scrollView);
         final githubBounds = tester.getRect(github);
 
@@ -64,7 +64,7 @@ void main() {
         expect(sponsor.hitTestable(), findsOneWidget);
         expect(
           sponsorBounds.top,
-          greaterThan(tester.getRect(find.text('软件与通知')).bottom),
+          greaterThan(tester.getRect(find.text('通知与更新')).bottom),
         );
         expect(
           sponsorBounds.bottom,
@@ -83,14 +83,14 @@ void main() {
         }
         expect(tester.takeException(), isNull);
         expect(controller.sleep.enabled, isTrue);
-        await _tap(tester, calendar);
+        await _tap(tester, find.text('作息与视图'));
         await _tap(tester, find.text('睡眠时段'));
         await _tap(tester, find.text('保存'));
         expect(controller.sleep.enabled, isFalse);
-        await _tap(tester, find.text('软件与通知'));
+        await _tap(tester, find.text('通知与更新'));
         expect(find.byType(UpdateSettingsTile), findsOneWidget);
         await _tap(tester, find.byTooltip('返回设置'));
-        await _tap(tester, find.text('本机日程'));
+        await _tap(tester, find.text('导入与导出'));
         for (final item in ['导入日程', '导入课表', '导出日程']) {
           expect(find.text(item), findsOneWidget);
         }

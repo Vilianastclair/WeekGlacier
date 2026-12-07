@@ -399,7 +399,7 @@ void main() {
       await pumpApp(tester, platform: TargetPlatform.windows);
       await tester.tap(find.text('完整设置'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('软件与通知'));
+      await tester.tap(find.text('通知与更新'));
       await tester.pumpAndSettle();
       await checkOnLaunch(tester);
       expect(title, findsNothing);

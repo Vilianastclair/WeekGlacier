@@ -17,8 +17,8 @@ from .settings import settings
 from .waffo import BridgeError
 
 LOGGER = logging.getLogger(__name__)
-MONTHLY_PRICE_MINOR = 100
-ANNUAL_PRICE_MINOR = 999
+MONTHLY_PRICE_MINOR = 299
+ANNUAL_PRICE_MINOR = 2990
 _POLL_SECONDS = 15
 
 
@@ -50,7 +50,7 @@ def configured():
                                   checkout_enabled=enabled and _verified_offer(adapter, adapter.product_id, MONTHLY_PRICE_MINOR))
     plans = (monthly,)
     if adapter.annual_product_id:
-        annual = billing.BillingPlan('cloud-365d', 'waffo-cny-365d-v1', ANNUAL_PRICE_MINOR,
+        annual = billing.BillingPlan('cloud-365d', 'waffo-cny-365d-v2', ANNUAL_PRICE_MINOR,
                                      period_seconds=billing.ANNUAL_PERIOD_SECONDS, provider_product_id=adapter.annual_product_id,
                                      checkout_enabled=enabled and annual_enabled and _verified_offer(
                                          adapter, adapter.annual_product_id, ANNUAL_PRICE_MINOR))

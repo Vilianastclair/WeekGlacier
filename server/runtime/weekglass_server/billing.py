@@ -21,7 +21,7 @@ WAFFO_LIVE_PROVIDER = 'waffo_pancake'
 PERIOD_SECONDS = 30 * 24 * 60 * 60
 ANNUAL_PERIOD_SECONDS = 365 * 24 * 60 * 60
 MONTHLY_PLAN_ID = 'cloud-30d'
-MONTHLY_TERMS = 'waffo-cny-30d-v1'
+MONTHLY_TERMS = 'waffo-cny-30d-v2'
 UNRESOLVED = ('pending', 'submitting', 'processing')
 IN_FLIGHT = ('submitting', 'processing')
 
@@ -264,8 +264,8 @@ def live_order_product_id(adapter, row):
     # rows lack a product ID; keep that SKU configured for their reconciliation.
     if row.get('provider_product_id'):
         return row['provider_product_id']
-    if (row.get('plan_id'), row.get('terms_version'), row.get('period_seconds')) == (
-            MONTHLY_PLAN_ID, MONTHLY_TERMS, PERIOD_SECONDS):
+    if (row.get('plan_id'), row.get('period_seconds')) == (MONTHLY_PLAN_ID, PERIOD_SECONDS) and row.get(
+            'terms_version') in (MONTHLY_TERMS, 'waffo-cny-30d-v1'):
         return adapter.product_id
     return None
 

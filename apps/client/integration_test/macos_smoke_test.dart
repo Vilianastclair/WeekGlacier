@@ -261,7 +261,7 @@ Future<void> _verifyWeekNavigation(WidgetTester tester, Finder card) async {
 
 Future<void> _saveAppearance(WidgetTester tester) async {
   await tester.tap(find.byTooltip('打开设置').hitTestable());
-  final calendar = find.text('日历与外观').hitTestable();
+  final calendar = find.text('外观与布局').hitTestable();
   await _waitFor(tester, () => calendar.evaluate().isNotEmpty, 'settings');
   await tester.tap(calendar);
   final appearance = find.byKey(const ValueKey('appearance-settings'));

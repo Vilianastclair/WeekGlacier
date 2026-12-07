@@ -135,7 +135,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('mobile-action-settings')));
       await tester.pumpAndSettle();
       expect(find.byTooltip('关闭设置'), findsOneWidget);
-      await tester.tap(find.text('快捷操作'));
+      await tester.tap(find.text('外观与布局'));
       await tester.pumpAndSettle();
       expect(find.text('保存'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -237,7 +237,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('mobile-action-settings')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('快捷操作'));
+    await tester.tap(find.text('外观与布局'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('取消'));
