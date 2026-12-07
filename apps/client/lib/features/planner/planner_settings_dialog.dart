@@ -31,6 +31,7 @@ Future<void> openPlannerSettings(
 enum _SettingsPage {
   home('设置'),
   appearance('外观与布局'),
+  shortcuts('自定义侧边栏'),
   schedule('作息与视图'),
   data('导入与导出'),
   system('通知与更新');
@@ -61,11 +62,12 @@ class _SettingsDialogState extends State<_SettingsDialog> {
   bool get _home => _page == _SettingsPage.home;
 
   String _pageLabel(_SettingsPage page) => switch (page) {
+    _SettingsPage.shortcuts when !_desktop => '自定义快捷栏',
     _SettingsPage.system when !_desktop => '软件更新',
     _ => page.label,
   };
   bool get _editable => switch (_page) {
-    _SettingsPage.appearance || _SettingsPage.schedule => true,
+    _SettingsPage.shortcuts || _SettingsPage.schedule => true,
     _SettingsPage.system => _desktop,
     _ => false,
   };
@@ -100,6 +102,11 @@ class _SettingsDialogState extends State<_SettingsDialog> {
     if (_saving) return;
     if (_home) {
       Navigator.pop(context);
+    } else if (_page == _SettingsPage.shortcuts) {
+      setState(() {
+        _page = _SettingsPage.appearance;
+        _error = null;
+      });
     } else {
       setState(() {
         _page = _SettingsPage.home;
@@ -136,7 +143,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
     });
     try {
       switch (_page) {
-        case _SettingsPage.appearance:
+        case _SettingsPage.shortcuts:
           await controller.saveSidebarActions(_shortcuts);
         case _SettingsPage.schedule:
           if (_sleepEnabled != _originalSleep.enabled ||
@@ -155,10 +162,16 @@ class _SettingsDialogState extends State<_SettingsDialog> {
           }
         case _SettingsPage.system:
           await controller.setNotificationsEnabled(_notifications);
-        case _SettingsPage.home || _SettingsPage.data:
+        case _SettingsPage.home || _SettingsPage.appearance || _SettingsPage.data:
           break;
       }
-      if (mounted) setState(() => _page = _SettingsPage.home);
+      if (mounted) {
+        setState(
+          () => _page = _page == _SettingsPage.shortcuts
+              ? _SettingsPage.appearance
+              : _SettingsPage.home,
+        );
+      }
     } on ArgumentError catch (error) {
       if (mounted) setState(() => _error = error.message.toString());
     } catch (_) {
@@ -218,6 +231,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                   ...switch (_page) {
                     _SettingsPage.home => _homeContent(context),
                     _SettingsPage.appearance => _appearanceContent(context),
+                    _SettingsPage.shortcuts => _shortcutsContent(context),
                     _SettingsPage.schedule => _scheduleContent(context),
                     _SettingsPage.data => _dataContent(context),
                     _SettingsPage.system => _systemContent(context),
@@ -337,20 +351,43 @@ class _SettingsDialogState extends State<_SettingsDialog> {
     ];
   }
 
-  List<Widget> _appearanceContent(BuildContext context) => [
-    _SettingsRow(
-      key: const ValueKey('appearance-settings'),
-      icon: Icons.water_drop_outlined,
-      title: '皮肤与外观',
-      subtitle:
-          '${controller.skin.label}，${switch (controller.themeMode) {
-            ThemeMode.light => '浅色',
-            ThemeMode.dark => '深色',
-            ThemeMode.system => '跟随系统',
-          }}',
-      onTap: _saving ? null : () => openSkinPicker(context, controller),
-    ),
-    const Divider(height: 24),
+  List<Widget> _appearanceContent(BuildContext context) {
+    final availableShortcuts = [
+      for (final action in SidebarAction.values)
+        if (action.availableOn(Theme.of(context).platform) &&
+            (action != SidebarAction.view || !_desktop) &&
+            (action != SidebarAction.cloud || controller.cloud != null))
+          action,
+    ];
+    final selectedCount = availableShortcuts
+        .where(controller.sidebarActions.contains)
+        .length;
+    return [
+      _SettingsRow(
+        key: const ValueKey('appearance-settings'),
+        icon: Icons.water_drop_outlined,
+        title: '皮肤与外观',
+        subtitle:
+            '${controller.skin.label}，${switch (controller.themeMode) {
+              ThemeMode.light => '浅色',
+              ThemeMode.dark => '深色',
+              ThemeMode.system => '跟随系统',
+            }}',
+        onTap: _saving ? null : () => openSkinPicker(context, controller),
+      ),
+      _SettingsRow(
+        key: const ValueKey('shortcuts-settings'),
+        icon: _desktop
+            ? Icons.view_sidebar_outlined
+            : Icons.dashboard_customize_outlined,
+        title: _desktop ? '自定义侧边栏' : '自定义快捷栏',
+        subtitle: '已选 $selectedCount 项常用工具',
+        onTap: _saving ? null : () => _open(_SettingsPage.shortcuts),
+      ),
+    ];
+  }
+
+  List<Widget> _shortcutsContent(BuildContext context) => [
     Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Text(

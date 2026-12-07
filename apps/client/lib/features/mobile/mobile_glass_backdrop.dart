@@ -10,11 +10,11 @@ class MobileGlassBackdrop extends StatelessWidget {
   const MobileGlassBackdrop({
     super.key,
     required this.child,
-    this.vibrancy = BackdropVibrancy.lively,
+    this.strength = WeekGlassBackdrop.defaultStrength,
   });
 
   final Widget child;
-  final BackdropVibrancy vibrancy;
+  final double strength;
   static final _atmosphereBlur = ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12);
 
   @override
@@ -30,7 +30,7 @@ class MobileGlassBackdrop extends StatelessWidget {
               imageFilter: _atmosphereBlur,
               child: WeekGlassBackdrop(
                 palette: palette,
-                vibrancy: vibrancy,
+                strength: strength,
                 atmosphereImage: const AssetImage(
                   'assets/brand/atmosphere.png',
                 ),

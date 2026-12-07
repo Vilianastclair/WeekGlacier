@@ -137,11 +137,15 @@ void main() {
       expect(find.byTooltip('关闭设置'), findsOneWidget);
       await tester.tap(find.text('外观与布局'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('shortcuts-settings')));
+      await tester.pumpAndSettle();
       expect(find.text('保存'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.tap(find.text('保存'));
       await tester.pumpAndSettle();
       expect(c.sidebarActions, isEmpty);
+      await tester.tap(find.byTooltip('返回设置'));
+      await tester.pumpAndSettle();
       expect(find.byTooltip('关闭设置'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       c.dispose();
@@ -239,8 +243,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('外观与布局'));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('shortcuts-settings')));
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('返回设置'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('关闭设置'));
     await tester.pumpAndSettle();

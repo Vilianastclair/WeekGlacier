@@ -126,7 +126,7 @@ void main() {
     expect(unknown.glassMotion, isTrue);
     expect(unknown.glassStrength, .72);
     expect(unknown.cardStyle, LiquidGlassCardStyle.crystal);
-    expect(unknown.backdropVibrancy, BackdropVibrancy.lively);
+    expect(unknown.backdropStrength, WeekGlassBackdrop.defaultStrength);
     controller.dispose();
     restored.dispose();
     unknown.dispose();
@@ -150,12 +150,12 @@ void main() {
         glassStrength: 1.1,
         glassMotion: false,
         cardStyle: LiquidGlassCardStyle.vibrant,
-        backdropVibrancy: BackdropVibrancy.vivid,
+        backdropStrength: 1.2,
       );
       expect(c.skin, WeekGlassSkin.amethyst);
       expect(c.themeMode, ThemeMode.light);
       expect(c.cardStyle, LiquidGlassCardStyle.vibrant);
-      expect(c.backdropVibrancy, BackdropVibrancy.vivid);
+      expect(c.backdropStrength, 1.2);
       expect(await SharedPreferencesAsync().getString('appearance_v1'), isNull);
       switch (dismissal) {
         case 'cancel':
@@ -172,7 +172,7 @@ void main() {
       expect(c.glassStrength, LiquidGlass.defaultStrength);
       expect(c.glassMotion, isTrue);
       expect(c.cardStyle, LiquidGlassCardStyle.crystal);
-      expect(c.backdropVibrancy, BackdropVibrancy.lively);
+      expect(c.backdropStrength, WeekGlassBackdrop.defaultStrength);
       expect(await SharedPreferencesAsync().getString('appearance_v1'), isNull);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -192,9 +192,13 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('appearance-mode-system')));
     await tester.pumpAndSettle();
     await tester.ensureVisible(
-      find.byKey(const ValueKey('backdrop-vibrancy-vivid')),
+      find.byKey(const ValueKey('backdrop-strength')),
     );
-    await tester.tap(find.byKey(const ValueKey('backdrop-vibrancy-vivid')));
+    final backdropSlider = tester.widget<Slider>(
+      find.byKey(const ValueKey('backdrop-strength')),
+    );
+    backdropSlider.onChanged!(1.15);
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const ValueKey('card-style-vibrant')));
     await tester.tap(find.byKey(const ValueKey('card-style-vibrant')));
     await tester.ensureVisible(find.byKey(const ValueKey('glass-motion')));
@@ -210,7 +214,7 @@ void main() {
     expect(restored.glassMotion, isFalse);
     expect(restored.glassStrength, 1.05);
     expect(restored.cardStyle, LiquidGlassCardStyle.vibrant);
-    expect(restored.backdropVibrancy, BackdropVibrancy.vivid);
+    expect(restored.backdropStrength, 1.15);
     expect(restored.skin, WeekGlassSkin.roseQuartz);
     expect(restored.themeMode, ThemeMode.system);
     expect(tester.takeException(), isNull);
@@ -245,33 +249,40 @@ void main() {
     );
   }
 
-  testWidgets('skin dialog preserves unsaved parent appearance settings', (
-    tester,
-  ) async {
-    _size(tester, const Size(1000, 900));
-    final c = await _controller();
-    await tester.pumpWidget(_host(c));
-    await tester.tap(find.text('打开设置'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('外观与布局'));
-    await tester.pumpAndSettle();
-    final initial = c.sidebarActions.contains(SidebarAction.importEvents);
-    await tester.tap(find.byKey(const ValueKey('sidebar-importEvents')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('appearance-settings')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('skin-amethyst')));
-    await tester.tap(find.text('保存外观'));
-    await tester.pumpAndSettle();
-    expect(c.sidebarActions.contains(SidebarAction.importEvents), initial);
-    await tester.tap(find.text('保存'));
-    await tester.pumpAndSettle();
-    expect(c.sidebarActions.contains(SidebarAction.importEvents), !initial);
-    expect(c.skin, WeekGlassSkin.amethyst);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox.shrink());
-    c.dispose();
-  });
+  testWidgets(
+    'appearance layout lists skin and shortcuts as parallel entries',
+    (tester) async {
+      _size(tester, const Size(1000, 900));
+      final c = await _controller();
+      await tester.pumpWidget(_host(c));
+      await tester.tap(find.text('打开设置'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('外观与布局'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('appearance-settings')), findsOneWidget);
+      expect(find.byKey(const ValueKey('shortcuts-settings')), findsOneWidget);
+      expect(find.byKey(const ValueKey('sidebar-importEvents')), findsNothing);
+      final initial = c.sidebarActions.contains(SidebarAction.importEvents);
+      await tester.tap(find.byKey(const ValueKey('appearance-settings')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('skin-amethyst')));
+      await tester.tap(find.text('保存外观'));
+      await tester.pumpAndSettle();
+      expect(c.skin, WeekGlassSkin.amethyst);
+      expect(c.sidebarActions.contains(SidebarAction.importEvents), initial);
+      await tester.tap(find.byKey(const ValueKey('shortcuts-settings')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('sidebar-importEvents')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+      expect(c.sidebarActions.contains(SidebarAction.importEvents), !initial);
+      expect(find.byKey(const ValueKey('shortcuts-settings')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      c.dispose();
+    },
+  );
 }
 
 Future<PlannerController> _controller() async {

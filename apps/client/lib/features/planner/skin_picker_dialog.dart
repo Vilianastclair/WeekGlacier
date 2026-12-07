@@ -13,7 +13,7 @@ Future<void> openSkinPicker(
   final originalStrength = controller.glassStrength;
   final originalMotion = controller.glassMotion;
   final originalCardStyle = controller.cardStyle;
-  final originalVibrancy = controller.backdropVibrancy;
+  final originalBackdrop = controller.backdropStrength;
   var accepted = false;
   try {
     accepted =
@@ -30,7 +30,7 @@ Future<void> openSkinPicker(
         glassStrength: originalStrength,
         glassMotion: originalMotion,
         cardStyle: originalCardStyle,
-        backdropVibrancy: originalVibrancy,
+        backdropStrength: originalBackdrop,
       );
     }
   }
@@ -74,7 +74,7 @@ class _SkinPickerState extends State<_SkinPicker> {
     double? strength,
     bool? motion,
     LiquidGlassCardStyle? cardStyle,
-    BackdropVibrancy? backdropVibrancy,
+    double? backdropStrength,
   }) {
     setState(() => error = null);
     controller.previewAppearance(
@@ -83,7 +83,7 @@ class _SkinPickerState extends State<_SkinPicker> {
       glassStrength: strength,
       glassMotion: motion,
       cardStyle: cardStyle,
-      backdropVibrancy: backdropVibrancy,
+      backdropStrength: backdropStrength,
     );
   }
 
@@ -185,7 +185,8 @@ class _SkinPickerState extends State<_SkinPicker> {
                                       key: ValueKey('skin-${skin.id}'),
                                       skin: skin,
                                       brightness: brightness,
-                                      vibrancy: controller.backdropVibrancy,
+                                      backdropStrength:
+                                          controller.backdropStrength,
                                       selected: skin == controller.skin,
                                       onPressed: busy
                                           ? null
@@ -197,11 +198,11 @@ class _SkinPickerState extends State<_SkinPicker> {
                           },
                         ),
                         const SizedBox(height: 18),
-                        _BackdropVibrancyControls(
-                          value: controller.backdropVibrancy,
-                          onSelected: busy
+                        _BackdropStrengthControls(
+                          value: controller.backdropStrength,
+                          onChanged: busy
                               ? null
-                              : (value) => preview(backdropVibrancy: value),
+                              : (value) => preview(backdropStrength: value),
                         ),
                         if (WindowsWindowMotion.isSupported) ...[
                           const SizedBox(height: 22),
@@ -274,46 +275,47 @@ class _SkinPickerState extends State<_SkinPicker> {
   );
 }
 
-class _BackdropVibrancyControls extends StatelessWidget {
-  const _BackdropVibrancyControls({
+class _BackdropStrengthControls extends StatelessWidget {
+  const _BackdropStrengthControls({
     required this.value,
-    required this.onSelected,
+    required this.onChanged,
   });
 
-  final BackdropVibrancy value;
-  final ValueChanged<BackdropVibrancy>? onSelected;
+  final double value;
+  final ValueChanged<double>? onChanged;
 
   @override
   Widget build(BuildContext context) {
     final palette = WeekGlassPalette.of(context);
+    final percent = (value * 100).round();
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          '背景渐变活力',
-          style: TextStyle(color: palette.text, fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 6),
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
+        Row(
           children: [
-            for (final level in BackdropVibrancy.values)
-              ChoiceChip(
-                key: ValueKey('backdrop-vibrancy-${level.id}'),
-                label: Text(level.label),
-                avatar: Icon(switch (level) {
-                  BackdropVibrancy.soft => Icons.wb_cloudy_outlined,
-                  BackdropVibrancy.lively => Icons.wb_sunny_outlined,
-                  BackdropVibrancy.vivid => Icons.auto_awesome_rounded,
-                }, size: 16),
-                selected: level == value,
-                showCheckmark: false,
-                onSelected: onSelected == null
-                    ? null
-                    : (_) => onSelected!(level),
+            Expanded(
+              child: Text(
+                '背景渐变强度',
+                style: TextStyle(
+                  color: palette.text,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
+            ),
+            Text(
+              '$percent%',
+              style: TextStyle(color: palette.muted, fontSize: 12),
+            ),
           ],
+        ),
+        Slider(
+          key: const ValueKey('backdrop-strength'),
+          value: value,
+          max: WeekGlassBackdrop.maxStrength,
+          divisions: 125,
+          label: '$percent%',
+          semanticFormatterCallback: (v) => '背景渐变强度 ${(v * 100).round()}%',
+          onChanged: onChanged,
         ),
       ],
     );
@@ -493,13 +495,13 @@ class _SkinTile extends StatefulWidget {
     super.key,
     required this.skin,
     required this.brightness,
-    required this.vibrancy,
+    required this.backdropStrength,
     required this.selected,
     required this.onPressed,
   });
   final WeekGlassSkin skin;
   final Brightness brightness;
-  final BackdropVibrancy vibrancy;
+  final double backdropStrength;
   final bool selected;
   final VoidCallback? onPressed;
 
@@ -524,43 +526,46 @@ class _SkinTileState extends State<_SkinTile> {
       onTap: widget.onPressed,
       label: '${widget.skin.label}，${widget.skin.description}',
       child: ExcludeSemantics(
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
+        child: AnimatedContainer(
+          duration: duration,
+          curve: Curves.easeOutCubic,
+          decoration: BoxDecoration(
             borderRadius: WeekGlassGeometry.corners,
-            onTap: widget.onPressed,
-            onHover: (value) => setState(() => hovered = value),
-            onFocusChange: (value) => setState(() => focused = value),
-            child: ClipRRect(
-              borderRadius: WeekGlassGeometry.corners,
-              child: AnimatedContainer(
-                duration: duration,
-                curve: Curves.easeOutCubic,
-                decoration: BoxDecoration(
-                  borderRadius: WeekGlassGeometry.corners,
-                  border: Border.all(
-                    color: active ? palette.accentStrong : palette.lineStrong,
-                    width: 1.2,
-                  ),
-                  boxShadow: active
-                      ? [
-                          BoxShadow(
-                            color: palette.accent.withValues(alpha: .20),
-                            blurRadius: 16,
-                            offset: const Offset(0, 4),
-                          ),
-                        ]
-                      : const [],
-                ),
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: WeekGlassBackdrop(
-                        palette: palette,
-                        vibrancy: widget.vibrancy,
-                      ),
+            boxShadow: active
+                ? [
+                    BoxShadow(
+                      color: palette.accent.withValues(alpha: .22),
+                      blurRadius: 16,
+                      offset: const Offset(0, 4),
                     ),
-                    Padding(
+                  ]
+                : const [],
+          ),
+          foregroundDecoration: BoxDecoration(
+            borderRadius: WeekGlassGeometry.corners,
+            border: Border.all(
+              color: active ? palette.accentStrong : palette.lineStrong,
+              width: active ? 1.5 : 1.0,
+            ),
+          ),
+          child: ClipRRect(
+            borderRadius: WeekGlassGeometry.corners,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: WeekGlassBackdrop(
+                    palette: palette,
+                    strength: widget.backdropStrength,
+                  ),
+                ),
+                Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    borderRadius: WeekGlassGeometry.corners,
+                    onTap: widget.onPressed,
+                    onHover: (value) => setState(() => hovered = value),
+                    onFocusChange: (value) => setState(() => focused = value),
+                    child: Padding(
                       padding: const EdgeInsets.all(12),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -644,9 +649,9 @@ class _SkinTileState extends State<_SkinTile> {
                         ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ),

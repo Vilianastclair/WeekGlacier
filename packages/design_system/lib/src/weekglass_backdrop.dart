@@ -1,43 +1,52 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
-import 'weekglass_skin.dart';
 import 'weekglass_theme.dart';
 
 /// Multi-hue luminous aurora mesh backdrop tailored to each skin.
 ///
-/// Replaces the dull monochrome wash with bright, layered chromatic light
-/// blooms plus subtle curved glass highlights while preserving crisp contrast
-/// under translucent calendar panels.
+/// Supports a continuous [strength] from 0% (pure minimal neutral canvas) up
+/// to 125% (lush full-chroma aurora prism) so the visual span is immediately
+/// obvious while translucent calendar panels remain clean and legible.
 class WeekGlassBackdrop extends StatelessWidget {
   const WeekGlassBackdrop({
     super.key,
     required this.palette,
-    this.vibrancy = BackdropVibrancy.lively,
+    this.strength = defaultStrength,
     this.atmosphereImage,
     this.child,
   });
 
+  static const double defaultStrength = 0.80;
+  static const double maxStrength = 1.25;
+
+  static double normalizeStrength(double value) =>
+      value.isFinite ? value.clamp(0.0, maxStrength) : defaultStrength;
+
   final WeekGlassPalette palette;
-  final BackdropVibrancy vibrancy;
+  final double strength;
   final ImageProvider? atmosphereImage;
   final Widget? child;
 
   @override
   Widget build(BuildContext context) {
+    final s = normalizeStrength(strength);
+    final atmosphereAlpha = palette.isDark
+        ? (palette.atmosphereOpacity * .78 * (s / 1.0).clamp(0.0, 1.15))
+              .clamp(0.0, 1.0)
+        : (palette.atmosphereOpacity * .34 * (s / 1.0).clamp(0.0, 1.10))
+              .clamp(0.0, 1.0);
     return Stack(
       fit: StackFit.expand,
       children: [
         Positioned.fill(
           child: CustomPaint(
-            painter: _AuroraBackdropPainter(
-              palette: palette,
-              vibrancy: vibrancy,
-            ),
+            painter: _AuroraBackdropPainter(palette: palette, strength: s),
           ),
         ),
-        if (atmosphereImage != null)
+        if (atmosphereImage != null && atmosphereAlpha > 0.005)
           Positioned.fill(
             child: IgnorePointer(
               child: DecoratedBox(
@@ -45,9 +54,7 @@ class WeekGlassBackdrop extends StatelessWidget {
                   image: DecorationImage(
                     image: atmosphereImage!,
                     fit: BoxFit.cover,
-                    opacity: palette.isDark
-                        ? (palette.atmosphereOpacity * .82).clamp(0.0, 1.0)
-                        : (palette.atmosphereOpacity * .42).clamp(0.0, 1.0),
+                    opacity: atmosphereAlpha,
                     colorFilter: palette.atmosphereFilter,
                   ),
                 ),
@@ -61,41 +68,70 @@ class WeekGlassBackdrop extends StatelessWidget {
 }
 
 class _AuroraBackdropPainter extends CustomPainter {
-  const _AuroraBackdropPainter({required this.palette, required this.vibrancy});
+  const _AuroraBackdropPainter({required this.palette, required this.strength});
 
   final WeekGlassPalette palette;
-  final BackdropVibrancy vibrancy;
+  final double strength;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     final rect = Offset.zero & size;
     final dark = palette.isDark;
-    final factor = vibrancy.factor;
+    final s = strength;
 
-    // 1. Vibrant diagonal multi-stop base gradient.
+    // 0% starts from a pure neutral minimal canvas so sliding 0% -> 125%
+    // produces an unmistakable, continuous transformation.
+    final neutral = dark ? const Color(0xFF0C101A) : const Color(0xFFF6F8FC);
+    if (s <= 0.001) {
+      canvas.drawRect(rect, Paint()..color = neutral);
+      return;
+    }
+
+    final baseT = (s / 1.0).clamp(0.0, 1.0);
+    final overdrive = ((s - 1.0) / 0.25).clamp(0.0, 1.0);
+
+    Color stopColor(Color target, Color bloom) {
+      final base = Color.lerp(neutral, target, baseT)!;
+      if (overdrive <= 0) return base;
+      return Color.lerp(base, bloom, overdrive * (dark ? 0.22 : 0.28))!;
+    }
+
+    // 1. Continuous diagonal multi-stop base gradient scaled by strength.
     canvas.drawRect(
       rect,
-      Paint()..shader = palette.backdropGradient.createShader(rect),
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          stops: const [0, .52, 1],
+          colors: [
+            stopColor(palette.backdropStart, palette.bloomPrimary),
+            stopColor(palette.backdropMiddle, palette.bloomSecondary),
+            stopColor(palette.backdropEnd, palette.bloomAccent),
+          ],
+        ).createShader(rect),
     );
 
-    // 2. Four overlapping luminous aurora/prism light blooms in harmonious
-    //    neighboring hues so the backdrop feels genuinely alive and dimensional.
+    // 2. Overlapping multi-hue aurora blooms concentrated along the window
+    //    perimeter and corners so the outer frame shines with energy.
+    final intensity = math.pow(s, 0.92).toDouble();
+    final spread = 0.84 + 0.24 * (s / WeekGlassBackdrop.maxStrength);
+
     void paintBloom(
       Offset centerFraction,
       double radiusFraction,
       Color color,
       double baseAlpha,
     ) {
-      final alpha = (baseAlpha * factor).clamp(0.0, 0.92);
+      final alpha = (baseAlpha * intensity).clamp(0.0, 0.94);
       if (alpha <= 0.001) return;
       final center = Offset(
         size.width * centerFraction.dx,
         size.height * centerFraction.dy,
       );
       final radius =
-          (size.width > size.height ? size.width : size.height) *
-          radiusFraction;
+          math.max(size.width, size.height) * radiusFraction * spread;
       canvas.drawRect(
         rect,
         Paint()
@@ -104,41 +140,48 @@ class _AuroraBackdropPainter extends CustomPainter {
             radius,
             [
               color.withValues(alpha: alpha),
-              color.withValues(alpha: alpha * .46),
+              color.withValues(alpha: alpha * .45),
               color.withValues(alpha: 0),
             ],
-            const [0.0, 0.48, 1.0],
+            const [0.0, 0.50, 1.0],
           ),
       );
     }
 
     paintBloom(
-      const Offset(0.08, 0.06),
-      0.66,
+      const Offset(0.06, 0.05),
+      0.60,
       palette.bloomPrimary,
-      dark ? 0.56 : 0.64,
+      dark ? 0.52 : 0.62,
     );
     paintBloom(
-      const Offset(0.92, 0.14),
-      0.58,
+      const Offset(0.94, 0.10),
+      0.54,
       palette.bloomSecondary,
-      dark ? 0.46 : 0.56,
+      dark ? 0.44 : 0.54,
     );
     paintBloom(
-      const Offset(0.84, 0.92),
-      0.68,
+      const Offset(0.88, 0.94),
+      0.62,
       palette.bloomAccent,
-      dark ? 0.54 : 0.60,
+      dark ? 0.50 : 0.58,
     );
     paintBloom(
-      const Offset(0.16, 0.88),
-      0.56,
+      const Offset(0.12, 0.92),
+      0.52,
       palette.bloomSecondary,
       dark ? 0.34 : 0.44,
     );
+    if (overdrive > 0.01) {
+      paintBloom(
+        const Offset(0.52, 0.02),
+        0.46,
+        palette.bloomPrimary,
+        (dark ? 0.26 : 0.30) * overdrive,
+      );
+    }
 
-    // 3. Soft diagonal crystalline light ribbon across the upper-center to
-    //    impart airy sheen without dulling or greying the colors.
+    // 3. Soft diagonal specular light sheen across the outer glass field.
     canvas.drawRect(
       rect,
       Paint()
@@ -148,17 +191,17 @@ class _AuroraBackdropPainter extends CustomPainter {
           stops: const [0.0, 0.34, 0.62, 1.0],
           colors: dark
               ? [
-                  Colors.white.withValues(alpha: 0.06 * factor.clamp(0.6, 1.2)),
+                  Colors.white.withValues(alpha: (0.055 * baseT).clamp(0, .08)),
                   Colors.white.withValues(alpha: 0.0),
                   palette.bloomAccent.withValues(
-                    alpha: (0.10 * factor).clamp(0.0, 0.20),
+                    alpha: (0.09 * intensity).clamp(0.0, 0.16),
                   ),
                   Colors.white.withValues(alpha: 0.0),
                 ]
               : [
-                  Colors.white.withValues(alpha: 0.32),
-                  Colors.white.withValues(alpha: 0.04),
-                  Colors.white.withValues(alpha: 0.18),
+                  Colors.white.withValues(alpha: 0.28 * baseT),
+                  Colors.white.withValues(alpha: 0.03 * baseT),
+                  Colors.white.withValues(alpha: 0.16 * baseT),
                   Colors.white.withValues(alpha: 0.0),
                 ],
         ).createShader(rect),
@@ -167,5 +210,5 @@ class _AuroraBackdropPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_AuroraBackdropPainter oldDelegate) =>
-      palette != oldDelegate.palette || vibrancy != oldDelegate.vibrancy;
+      palette != oldDelegate.palette || strength != oldDelegate.strength;
 }

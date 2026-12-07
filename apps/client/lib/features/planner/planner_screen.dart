@@ -50,7 +50,7 @@ class PlannerScreen extends StatelessWidget {
           backgroundColor: p.canvas,
           body: WeekGlassBackdrop(
             palette: p,
-            vibrancy: controller.backdropVibrancy,
+            strength: controller.backdropStrength,
             atmosphereImage: const AssetImage('assets/brand/atmosphere.png'),
             child: LiquidGlassSurface(
               background: true,
