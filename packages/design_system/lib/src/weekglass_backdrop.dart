@@ -3,17 +3,17 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import 'weekglass_skin.dart';
 import 'weekglass_theme.dart';
 
-/// Multi-hue luminous aurora mesh backdrop tailored to each skin.
-///
-/// Supports a continuous [strength] from 0% (pure minimal neutral canvas) up
-/// to 125% (lush full-chroma aurora prism) so the visual span is immediately
-/// obvious while translucent calendar panels remain clean and legible.
+/// Window skin backdrop supporting both multi-hue aurora gradients and pure
+/// uniform solid colors, decoupled from continuous color saturation [strength]
+/// (`0% ~ 125%`).
 class WeekGlassBackdrop extends StatelessWidget {
   const WeekGlassBackdrop({
     super.key,
     required this.palette,
+    this.style = BackdropStyle.gradient,
     this.strength = defaultStrength,
     this.atmosphereImage,
     this.child,
@@ -26,6 +26,7 @@ class WeekGlassBackdrop extends StatelessWidget {
       value.isFinite ? value.clamp(0.0, maxStrength) : defaultStrength;
 
   final WeekGlassPalette palette;
+  final BackdropStyle style;
   final double strength;
   final ImageProvider? atmosphereImage;
   final Widget? child;
@@ -33,7 +34,10 @@ class WeekGlassBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = normalizeStrength(strength);
-    final atmosphereAlpha = palette.isDark
+    final showAtmosphere = style == BackdropStyle.gradient;
+    final atmosphereAlpha = !showAtmosphere
+        ? 0.0
+        : palette.isDark
         ? (palette.atmosphereOpacity * .78 * (s / 1.0).clamp(0.0, 1.15))
               .clamp(0.0, 1.0)
         : (palette.atmosphereOpacity * .34 * (s / 1.0).clamp(0.0, 1.10))
@@ -43,7 +47,11 @@ class WeekGlassBackdrop extends StatelessWidget {
       children: [
         Positioned.fill(
           child: CustomPaint(
-            painter: _AuroraBackdropPainter(palette: palette, strength: s),
+            painter: _AuroraBackdropPainter(
+              palette: palette,
+              style: style,
+              strength: s,
+            ),
           ),
         ),
         if (atmosphereImage != null && atmosphereAlpha > 0.005)
@@ -68,9 +76,14 @@ class WeekGlassBackdrop extends StatelessWidget {
 }
 
 class _AuroraBackdropPainter extends CustomPainter {
-  const _AuroraBackdropPainter({required this.palette, required this.strength});
+  const _AuroraBackdropPainter({
+    required this.palette,
+    required this.style,
+    required this.strength,
+  });
 
   final WeekGlassPalette palette;
+  final BackdropStyle style;
   final double strength;
 
   @override
@@ -81,7 +94,7 @@ class _AuroraBackdropPainter extends CustomPainter {
     final s = strength;
 
     // 0% starts from a pure neutral minimal canvas so sliding 0% -> 125%
-    // produces an unmistakable, continuous transformation.
+    // produces an unmistakable, continuous transformation in both styles.
     final neutral = dark ? const Color(0xFF0C101A) : const Color(0xFFF6F8FC);
     if (s <= 0.001) {
       canvas.drawRect(rect, Paint()..color = neutral);
@@ -90,6 +103,27 @@ class _AuroraBackdropPainter extends CustomPainter {
 
     final baseT = (s / 1.0).clamp(0.0, 1.0);
     final overdrive = ((s - 1.0) / 0.25).clamp(0.0, 1.0);
+
+    if (style == BackdropStyle.solid) {
+      // Pure uniform solid skin tone scaled smoothly from 0% (neutral) to
+      // 100% (luminous skin canvas) and 125% (richer vibrant solid tone).
+      final base = Color.lerp(
+        neutral,
+        dark
+            ? Color.lerp(palette.canvas, palette.bloomPrimary, .22)!
+            : Color.lerp(palette.canvas, palette.bloomPrimary, .28)!,
+        baseT,
+      )!;
+      final solid = overdrive > 0
+          ? Color.lerp(
+              base,
+              palette.bloomPrimary,
+              overdrive * (dark ? 0.24 : 0.30),
+            )!
+          : base;
+      canvas.drawRect(rect, Paint()..color = solid);
+      return;
+    }
 
     Color stopColor(Color target, Color bloom) {
       final base = Color.lerp(neutral, target, baseT)!;
@@ -210,5 +244,7 @@ class _AuroraBackdropPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_AuroraBackdropPainter oldDelegate) =>
-      palette != oldDelegate.palette || strength != oldDelegate.strength;
+      palette != oldDelegate.palette ||
+      style != oldDelegate.style ||
+      strength != oldDelegate.strength;
 }

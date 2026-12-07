@@ -10,10 +10,12 @@ class MobileGlassBackdrop extends StatelessWidget {
   const MobileGlassBackdrop({
     super.key,
     required this.child,
+    this.style = BackdropStyle.gradient,
     this.strength = WeekGlassBackdrop.defaultStrength,
   });
 
   final Widget child;
+  final BackdropStyle style;
   final double strength;
   static final _atmosphereBlur = ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12);
 
@@ -30,6 +32,7 @@ class MobileGlassBackdrop extends StatelessWidget {
               imageFilter: _atmosphereBlur,
               child: WeekGlassBackdrop(
                 palette: palette,
+                style: style,
                 strength: strength,
                 atmosphereImage: const AssetImage(
                   'assets/brand/atmosphere.png',

@@ -368,6 +368,7 @@ class PlannerController extends ChangeNotifier {
   double _glassStrength = LiquidGlass.defaultStrength;
   bool _glassMotion = true;
   LiquidGlassCardStyle _cardStyle = LiquidGlassCardStyle.crystal;
+  BackdropStyle _backdropStyle = BackdropStyle.gradient;
   double _backdropStrength = WeekGlassBackdrop.defaultStrength;
   Set<SidebarAction> _sidebarActions = {
     ...(defaultTargetPlatform == TargetPlatform.iOS
@@ -398,6 +399,7 @@ class PlannerController extends ChangeNotifier {
   double get glassStrength => _glassStrength;
   bool get glassMotion => _glassMotion;
   LiquidGlassCardStyle get cardStyle => _cardStyle;
+  BackdropStyle get backdropStyle => _backdropStyle;
   double get backdropStrength => _backdropStrength;
   bool get isLoading => _isLoading;
   bool get canUndo => _undoStack.isNotEmpty && !_writing;
@@ -440,6 +442,9 @@ class PlannerController extends ChangeNotifier {
           _glassMotion = value['glassMotion'] as bool;
         }
         _cardStyle = LiquidGlassCardStyle.fromId(value['cardStyle'] as String?);
+        _backdropStyle = BackdropStyle.fromId(
+          value['backdropStyle'] as String?,
+        );
         final backdrop = value['backdropStrength'];
         if (backdrop is num) {
           _backdropStrength = WeekGlassBackdrop.normalizeStrength(
@@ -564,6 +569,7 @@ class PlannerController extends ChangeNotifier {
     double? glassStrength,
     bool? glassMotion,
     LiquidGlassCardStyle? cardStyle,
+    BackdropStyle? backdropStyle,
     double? backdropStrength,
   }) {
     final strength = LiquidGlass.normalizeStrength(
@@ -571,6 +577,7 @@ class PlannerController extends ChangeNotifier {
     );
     final motion = glassMotion ?? _glassMotion;
     final style = cardStyle ?? _cardStyle;
+    final bgStyle = backdropStyle ?? _backdropStyle;
     final backdrop = WeekGlassBackdrop.normalizeStrength(
       backdropStrength ?? _backdropStrength,
     );
@@ -579,6 +586,7 @@ class PlannerController extends ChangeNotifier {
         _glassStrength == strength &&
         _glassMotion == motion &&
         _cardStyle == style &&
+        _backdropStyle == bgStyle &&
         _backdropStrength == backdrop) {
       return;
     }
@@ -587,6 +595,7 @@ class PlannerController extends ChangeNotifier {
     _glassStrength = strength;
     _glassMotion = motion;
     _cardStyle = style;
+    _backdropStyle = bgStyle;
     _backdropStrength = backdrop;
     notifyListeners();
   }
@@ -597,6 +606,7 @@ class PlannerController extends ChangeNotifier {
     double? glassStrength,
     bool? glassMotion,
     LiquidGlassCardStyle? cardStyle,
+    BackdropStyle? backdropStyle,
     double? backdropStrength,
   }) async {
     // A single local preference atomically commits skin, brightness and light.
@@ -608,6 +618,7 @@ class PlannerController extends ChangeNotifier {
         glassStrength,
         glassMotion,
         cardStyle,
+        backdropStyle,
         backdropStrength,
       ),
     );
@@ -617,6 +628,7 @@ class PlannerController extends ChangeNotifier {
       glassStrength: glassStrength,
       glassMotion: glassMotion,
       cardStyle: cardStyle,
+      backdropStyle: backdropStyle,
       backdropStrength: backdropStrength,
     );
     unawaited(AppIconSync.instance.applySkin(skin));
@@ -628,6 +640,7 @@ class PlannerController extends ChangeNotifier {
     double? strength,
     bool? motion,
     LiquidGlassCardStyle? cardStyle,
+    BackdropStyle? backdropStyle,
     double? backdropStrength,
   ]) => jsonEncode({
     'skin': skin.id,
@@ -635,6 +648,7 @@ class PlannerController extends ChangeNotifier {
     'glassStrength': LiquidGlass.normalizeStrength(strength ?? _glassStrength),
     'glassMotion': motion ?? _glassMotion,
     'cardStyle': (cardStyle ?? _cardStyle).id,
+    'backdropStyle': (backdropStyle ?? _backdropStyle).id,
     'backdropStrength': WeekGlassBackdrop.normalizeStrength(
       backdropStrength ?? _backdropStrength,
     ),

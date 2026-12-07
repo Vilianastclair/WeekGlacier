@@ -87,9 +87,9 @@ abstract final class LiquidGlass {
   static Color daylightEventTint(String key) => switch (key) {
     'lavender' => const Color(0xFFB35BFF),
     'sage_green' => const Color(0xFF22C7B4),
-    'soft_peach' => const Color(0xFFFF864A),
-    'rose' => const Color(0xFFFF4E9B),
-    'warm_sand' => const Color(0xFFF2B622),
+    'soft_peach' => const Color(0xFFFF8A47),
+    'rose' => const Color(0xFFFF529F),
+    'warm_sand' => const Color(0xFFFFC117),
     'slate' => const Color(0xFF6B8EE0),
     _ => const Color(0xFF3A9BFF),
   };
@@ -98,9 +98,9 @@ abstract final class LiquidGlass {
   static Color daylightSecondaryTint(String key) => switch (key) {
     'lavender' => const Color(0xFFE77DFF),
     'sage_green' => const Color(0xFF6CF0CA),
-    'soft_peach' => const Color(0xFFFFBE6E),
-    'rose' => const Color(0xFFFF8EC4),
-    'warm_sand' => const Color(0xFFFFDF6B),
+    'soft_peach' => const Color(0xFFFFC26B),
+    'rose' => const Color(0xFFFF92C8),
+    'warm_sand' => const Color(0xFFFFE652),
     'slate' => const Color(0xFF9FB4F5),
     _ => const Color(0xFF62D8FF),
   };

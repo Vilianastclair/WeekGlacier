@@ -29,3 +29,16 @@ enum LiquidGlassCardStyle {
   static LiquidGlassCardStyle fromId(String? id) =>
       values.firstWhere((style) => style.id == id, orElse: () => crystal);
 }
+
+/// Visual rendering mode for the window skin backdrop.
+enum BackdropStyle {
+  gradient('gradient', '极光渐变'),
+  solid('solid', '纯净单色');
+
+  const BackdropStyle(this.id, this.label);
+  final String id;
+  final String label;
+
+  static BackdropStyle fromId(String? id) =>
+      values.firstWhere((style) => style.id == id, orElse: () => gradient);
+}

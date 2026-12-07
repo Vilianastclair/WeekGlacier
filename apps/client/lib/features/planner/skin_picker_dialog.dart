@@ -13,6 +13,7 @@ Future<void> openSkinPicker(
   final originalStrength = controller.glassStrength;
   final originalMotion = controller.glassMotion;
   final originalCardStyle = controller.cardStyle;
+  final originalBackdropStyle = controller.backdropStyle;
   final originalBackdrop = controller.backdropStrength;
   var accepted = false;
   try {
@@ -30,6 +31,7 @@ Future<void> openSkinPicker(
         glassStrength: originalStrength,
         glassMotion: originalMotion,
         cardStyle: originalCardStyle,
+        backdropStyle: originalBackdropStyle,
         backdropStrength: originalBackdrop,
       );
     }
@@ -74,6 +76,7 @@ class _SkinPickerState extends State<_SkinPicker> {
     double? strength,
     bool? motion,
     LiquidGlassCardStyle? cardStyle,
+    BackdropStyle? backdropStyle,
     double? backdropStrength,
   }) {
     setState(() => error = null);
@@ -83,6 +86,7 @@ class _SkinPickerState extends State<_SkinPicker> {
       glassStrength: strength,
       glassMotion: motion,
       cardStyle: cardStyle,
+      backdropStyle: backdropStyle,
       backdropStrength: backdropStrength,
     );
   }
@@ -185,6 +189,7 @@ class _SkinPickerState extends State<_SkinPicker> {
                                       key: ValueKey('skin-${skin.id}'),
                                       skin: skin,
                                       brightness: brightness,
+                                      backdropStyle: controller.backdropStyle,
                                       backdropStrength:
                                           controller.backdropStrength,
                                       selected: skin == controller.skin,
@@ -199,7 +204,11 @@ class _SkinPickerState extends State<_SkinPicker> {
                         ),
                         const SizedBox(height: 18),
                         _BackdropStrengthControls(
+                          style: controller.backdropStyle,
                           value: controller.backdropStrength,
+                          onStyleChanged: busy
+                              ? null
+                              : (style) => preview(backdropStyle: style),
                           onChanged: busy
                               ? null
                               : (value) => preview(backdropStrength: value),
@@ -277,11 +286,15 @@ class _SkinPickerState extends State<_SkinPicker> {
 
 class _BackdropStrengthControls extends StatelessWidget {
   const _BackdropStrengthControls({
+    required this.style,
     required this.value,
+    required this.onStyleChanged,
     required this.onChanged,
   });
 
+  final BackdropStyle style;
   final double value;
+  final ValueChanged<BackdropStyle>? onStyleChanged;
   final ValueChanged<double>? onChanged;
 
   @override
@@ -291,15 +304,40 @@ class _BackdropStrengthControls extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Text(
+          '背景风格',
+          style: TextStyle(color: palette.text, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (final option in BackdropStyle.values)
+              ChoiceChip(
+                key: ValueKey('backdrop-style-${option.id}'),
+                label: Text(option.label),
+                avatar: Icon(
+                  option == BackdropStyle.gradient
+                      ? Icons.gradient_rounded
+                      : Icons.format_color_fill_rounded,
+                  size: 16,
+                ),
+                selected: option == style,
+                showCheckmark: false,
+                onSelected: onStyleChanged == null
+                    ? null
+                    : (_) => onStyleChanged!(option),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
         Row(
           children: [
             Expanded(
               child: Text(
-                '背景渐变强度',
-                style: TextStyle(
-                  color: palette.text,
-                  fontWeight: FontWeight.w600,
-                ),
+                '背景色彩浓度',
+                style: TextStyle(color: palette.text),
               ),
             ),
             Text(
@@ -314,7 +352,7 @@ class _BackdropStrengthControls extends StatelessWidget {
           max: WeekGlassBackdrop.maxStrength,
           divisions: 125,
           label: '$percent%',
-          semanticFormatterCallback: (v) => '背景渐变强度 ${(v * 100).round()}%',
+          semanticFormatterCallback: (v) => '背景色彩浓度 ${(v * 100).round()}%',
           onChanged: onChanged,
         ),
       ],
@@ -495,12 +533,14 @@ class _SkinTile extends StatefulWidget {
     super.key,
     required this.skin,
     required this.brightness,
+    required this.backdropStyle,
     required this.backdropStrength,
     required this.selected,
     required this.onPressed,
   });
   final WeekGlassSkin skin;
   final Brightness brightness;
+  final BackdropStyle backdropStyle;
   final double backdropStrength;
   final bool selected;
   final VoidCallback? onPressed;
@@ -555,6 +595,7 @@ class _SkinTileState extends State<_SkinTile> {
                 Positioned.fill(
                   child: WeekGlassBackdrop(
                     palette: palette,
+                    style: widget.backdropStyle,
                     strength: widget.backdropStrength,
                   ),
                 ),

@@ -66,11 +66,10 @@ void main() {
     }
     alpha = clamp(max(0., alpha), 0., .56);
   } else if (daylightEvent > .5) {
-    // Use the same two currents, with less ice mixed into the category light.
+    // Keep daylight pigments pure without cyan-ice dilution on warm tones.
     vec3 dual = mix(tint, secondaryTint, clamp(uv.y * .6 + uv.x * .35 + (pool - .5) * .3, 0., 1.));
-    color = mix(dual, ice, .04 + .06 * (1. - pool));
-    color = mix(color, vec3(1.), ribbon * .075 + sheen * .09);
-    alpha = .030 + pool * .158 + ribbon * .188 + sheen * .021 + ripple * .045;
+    color = mix(dual, vec3(1.), .03 + .05 * (1. - pool) + ribbon * .09 + sheen * .10);
+    alpha = .032 + pool * .162 + ribbon * .190 + sheen * .021 + ripple * .045;
     alpha = max(0., alpha) * strength;
   } else {
     vec3 dual = mix(tint, secondaryTint, clamp(uv.y * .5 + pool * .45, 0., 1.));

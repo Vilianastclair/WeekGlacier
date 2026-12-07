@@ -58,9 +58,9 @@ class CrystalDecoration extends BoxDecoration {
                 ),
               ]
             : [
-                Colors.white.withValues(alpha: .82),
-                Color.lerp(tint, Colors.white, .84)!.withValues(alpha: .76),
-                Color.lerp(tint, Colors.white, .80)!.withValues(alpha: .73),
+                Colors.white.withValues(alpha: .88),
+                Color.lerp(tint, Colors.white, .88)!.withValues(alpha: .84),
+                Color.lerp(tint, Colors.white, .85)!.withValues(alpha: .81),
               ],
       );
     }

@@ -126,6 +126,7 @@ void main() {
     expect(unknown.glassMotion, isTrue);
     expect(unknown.glassStrength, .72);
     expect(unknown.cardStyle, LiquidGlassCardStyle.crystal);
+    expect(unknown.backdropStyle, BackdropStyle.gradient);
     expect(unknown.backdropStrength, WeekGlassBackdrop.defaultStrength);
     controller.dispose();
     restored.dispose();
@@ -150,11 +151,13 @@ void main() {
         glassStrength: 1.1,
         glassMotion: false,
         cardStyle: LiquidGlassCardStyle.vibrant,
+        backdropStyle: BackdropStyle.solid,
         backdropStrength: 1.2,
       );
       expect(c.skin, WeekGlassSkin.amethyst);
       expect(c.themeMode, ThemeMode.light);
       expect(c.cardStyle, LiquidGlassCardStyle.vibrant);
+      expect(c.backdropStyle, BackdropStyle.solid);
       expect(c.backdropStrength, 1.2);
       expect(await SharedPreferencesAsync().getString('appearance_v1'), isNull);
       switch (dismissal) {
@@ -172,6 +175,7 @@ void main() {
       expect(c.glassStrength, LiquidGlass.defaultStrength);
       expect(c.glassMotion, isTrue);
       expect(c.cardStyle, LiquidGlassCardStyle.crystal);
+      expect(c.backdropStyle, BackdropStyle.gradient);
       expect(c.backdropStrength, WeekGlassBackdrop.defaultStrength);
       expect(await SharedPreferencesAsync().getString('appearance_v1'), isNull);
       expect(tester.takeException(), isNull);
@@ -191,6 +195,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('skin-rose_quartz')));
     await tester.tap(find.byKey(const ValueKey('appearance-mode-system')));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('backdrop-style-solid')),
+    );
+    await tester.tap(find.byKey(const ValueKey('backdrop-style-solid')));
     await tester.ensureVisible(
       find.byKey(const ValueKey('backdrop-strength')),
     );
@@ -214,6 +222,7 @@ void main() {
     expect(restored.glassMotion, isFalse);
     expect(restored.glassStrength, 1.05);
     expect(restored.cardStyle, LiquidGlassCardStyle.vibrant);
+    expect(restored.backdropStyle, BackdropStyle.solid);
     expect(restored.backdropStrength, 1.15);
     expect(restored.skin, WeekGlassSkin.roseQuartz);
     expect(restored.themeMode, ThemeMode.system);
