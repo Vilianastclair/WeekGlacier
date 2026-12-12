@@ -38,7 +38,7 @@ Visit [your cloud account](https://cloud.viliana.cn/account) to manage orders, d
 
 ## Build from source
 
-Check out the source tag for the current release: [Windows, macOS, Android, and iPhone 1.1.0](https://github.com/Vilianastclair/WeekGlacier/tree/v1.1.0).
+Check out the source tag for the current release: [Windows, macOS, Android, and iPhone 1.2.0](https://github.com/Vilianastclair/WeekGlacier/tree/v1.2.0).
 
 Use Flutter 3.47.9 (Dart 3.13.7). From the repository root:
 

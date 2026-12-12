@@ -38,7 +38,7 @@ WeekGlacier 是一款面向 Windows、macOS、Android 与 iPhone 的周日历。
 
 ## 从源码构建
 
-当前发行版源码标签：[Windows / macOS / Android / iPhone 1.1.0](https://github.com/Vilianastclair/WeekGlacier/tree/v1.1.0)。请先切换到对应标签再构建。
+当前发行版源码标签：[Windows / macOS / Android / iPhone 1.2.0](https://github.com/Vilianastclair/WeekGlacier/tree/v1.2.0)。请先切换到对应标签再构建。
 
 使用 Flutter 3.47.9（Dart 3.13.7）。在仓库根目录运行：
 
