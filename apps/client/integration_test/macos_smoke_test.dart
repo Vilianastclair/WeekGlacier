@@ -9,6 +9,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:weekglass/app/app_identity.dart';
 import 'package:weekglass/app/app_services.dart';
 import 'package:weekglass/features/cloud/cloud_auth_service.dart';
 import 'package:weekglass/features/course_import/course_import_dialog.dart';
@@ -59,7 +60,7 @@ void main() {
     );
     final data = Directory(p.join(cache.path, 'weekglass-smoke-$runId'));
     final marker = File(p.join(data.path, 'created.pid'));
-    final database = File(p.join(data.path, 'weekglass.sqlite3'));
+    final database = File(p.join(data.path, AppIdentity.databaseFileName));
     final creating = phase == 'create';
     final preferences = SharedPreferencesAsync();
     if (creating) {
