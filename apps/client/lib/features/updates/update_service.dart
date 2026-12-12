@@ -104,7 +104,7 @@ class UpdateService extends ChangeNotifier {
     'WEEKGLACIER_RELEASE_BUILD',
     defaultValue: int.fromEnvironment(
       'WEEKGLASS_RELEASE_BUILD',
-      defaultValue: 74,
+      defaultValue: 75,
     ),
   );
   Future<void> Function()? beforeInstall;

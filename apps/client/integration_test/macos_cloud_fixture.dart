@@ -89,7 +89,7 @@ Future<void> createMacosCloudFixture(String runId) async {
     expect(auth.connected, isTrue);
     expect(auth.mergeApproved, isFalse);
     final device = await metadata.future.timeout(const Duration(seconds: 8));
-    expect(device['display_name'], 'WeekGlass macOS');
+    expect(device['display_name'], 'WeekGlacier macOS');
     expect(device['platform'], 'macos');
     expect(device['device_id'], authorization.queryParameters['device_id']);
     expect(device['app_version'], matches(r'^\d+\.\d+\.\d+\+\d+$'));

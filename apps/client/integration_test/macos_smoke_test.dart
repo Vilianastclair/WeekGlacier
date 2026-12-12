@@ -108,7 +108,7 @@ void main() {
         'planner',
       );
       stdout.writeln(
-        'WeekGlass macOS $phase pid=$pid plannerMs=${startup.elapsedMilliseconds}',
+        'WeekGlacier macOS $phase pid=$pid plannerMs=${startup.elapsedMilliseconds}',
       );
       final planner = find.byType(PlannerScreen);
       final controller = tester.widget<PlannerScreen>(planner).controller;
