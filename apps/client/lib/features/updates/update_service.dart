@@ -97,14 +97,14 @@ class UpdateService extends ChangeNotifier {
     'WEEKGLACIER_RELEASE_VERSION',
     defaultValue: String.fromEnvironment(
       'WEEKGLASS_RELEASE_VERSION',
-      defaultValue: '1.1.0',
+      defaultValue: '1.2.0',
     ),
   );
   static const currentBuild = int.fromEnvironment(
     'WEEKGLACIER_RELEASE_BUILD',
     defaultValue: int.fromEnvironment(
       'WEEKGLASS_RELEASE_BUILD',
-      defaultValue: 71,
+      defaultValue: 72,
     ),
   );
   Future<void> Function()? beforeInstall;
