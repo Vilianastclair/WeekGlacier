@@ -3,7 +3,7 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: bash tooling/scripts/package-macos.sh [--course-asset PATH] [--java-home /path/to/JDK/Contents/Home]
+Usage: bash tooling/scripts/package-macos.sh [--preview] [--course-asset PATH] [--java-home /path/to/JDK/Contents/Home]
 
 Build, validate, and open the macOS release app from a disposable installation.
 Run in a clean macOS graphical login without existing WeekGlacier data.
@@ -13,6 +13,10 @@ PATH points to a course_adapter directory with a prepared runtime, or its portab
 ZIP with course_adapter/{engine.jar,lib/,licenses/,parser.policy}. With the ZIP,
 use a native JDK 17 via --java-home or JAVA_HOME. Omitting PATH produces a
 candidate without the offline course parser.
+
+--preview requires --course-asset. It builds a standalone, ad hoc signed
+WeekGlacier Preview with its own sandbox, without software updates or the
+production cloud account service.
 EOF
 }
 
@@ -20,11 +24,13 @@ die() { printf '%s\n' "$*" >&2; exit 1; }
 
 course_asset=
 signed_app=
+preview=false
 java_home="${JAVA_HOME:-}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --signed-app) [[ $# -gt 1 && -d "$2" ]] || die 'Missing signed app.'; signed_app="$(cd "$2" && pwd -P)"; shift ;;
     --course-asset) [[ $# -gt 1 ]] || die 'Missing course asset path.'; course_asset="$2"; shift ;;
+    --preview) preview=true ;;
     --java-home) [[ $# -gt 1 ]] || die 'Missing JDK home path.'; java_home="$2"; shift ;;
     --help|-h) usage; exit 0 ;;
     *) usage >&2; exit 2 ;;
@@ -39,6 +45,15 @@ case "$host" in
   x86_64) arch=x64 ;;
   *) die "Unsupported macOS build architecture: $host" ;;
 esac
+
+product_name=WeekGlacier
+bundle_id=com.viliana.weekglacier
+if $preview; then
+  [[ -z "$signed_app" && -n "$course_asset" ]] ||
+    die 'The preview requires course assets and is signed only ad hoc.'
+  product_name='WeekGlacier Preview'
+  bundle_id="$bundle_id.preview"
+fi
 
 if [[ -n "$course_asset" ]]; then
   [[ -d "$course_asset" || -f "$course_asset" ]] || die "Course asset not found: $course_asset"
@@ -62,7 +77,7 @@ scratch="$(mktemp -d "${TMPDIR:-/tmp}/weekglacier-macos-package.XXXXXX")"
 mount_point="$scratch/mounted"
 mounted=false
 cleanup() {
-  if { $mounted || [[ -e "$mount_point/WeekGlacier.app" ]]; } && ! /usr/bin/hdiutil detach "$mount_point"; then
+  if { $mounted || [[ -e "$mount_point/$product_name.app" ]]; } && ! /usr/bin/hdiutil detach "$mount_point"; then
     printf 'Could not detach the test image. Its files remain at %s.\n' "$scratch" >&2
     return
   fi
@@ -88,34 +103,43 @@ printf 'Package evidence: %s\n' "$evidence"
     die "Use Flutter $required_flutter with Dart $required_dart."
 } 2>&1 | tee "$evidence/toolchain.log"
 
-# Use the normal entry point. The configuration matches the architecture of the test Mac.
+# Use the normal entry point. An experience build has its own sandbox and
+# cannot contact the release updater or discover the production account service.
 update_config="$root/tooling/macos-update.json"
-feed_url="$(/usr/bin/plutil -extract "$arch" raw -o - "$update_config")"
-public_ed_key="$(/usr/bin/plutil -extract public_ed_key raw -o - "$update_config")"
-# Xcode treats // as a comment in xcconfig, even with quotes.
+if $preview; then
+  feed_url=
+  public_ed_key=
+else
+  feed_url="$(/usr/bin/plutil -extract "$arch" raw -o - "$update_config")"
+  public_ed_key="$(/usr/bin/plutil -extract public_ed_key raw -o - "$update_config")"
+fi
 {
   printf 'ARCHS = %s\nCODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO\n' "$host"
-  printf 'WG_MAC_UPDATE_FEED_URL = https:/$()/%s\n' "${feed_url#https://}"
+  if $preview; then
+    printf 'WEEKGLACIER_MACOS_BUNDLE_SUFFIX = .preview\nWG_ACCOUNT_SIGNING_LEAF =\nWG_MAC_UPDATE_FEED_URL =\n'
+  else
+    # Xcode treats // as a comment in xcconfig, even with quotes.
+    printf 'WG_MAC_UPDATE_FEED_URL = https:/$()/%s\n' "${feed_url#https://}"
+  fi
   printf 'WG_MAC_UPDATE_PUBLIC_KEY = %s\n' "$public_ed_key"
 } > "$scratch/release.xcconfig"
 {
   if [[ -z "$signed_app" ]]; then
-  flutter --suppress-analytics pub get --enforce-lockfile
-  XCODE_XCCONFIG_FILE="$scratch/release.xcconfig" \
-    flutter --suppress-analytics build macos --release --no-pub
+    flutter --suppress-analytics pub get --enforce-lockfile
+    XCODE_XCCONFIG_FILE="$scratch/release.xcconfig" \
+      flutter --suppress-analytics build macos --release --no-pub
   fi
 } 2>&1 | tee "$evidence/build.log"
 
 built_app="${signed_app:-$PWD/build/macos/Build/Products/Release/WeekGlacier.app}"
 leaf=942A2793EB98F519A4D23E5626C96D2EED0FA03C
 staging="$scratch/image"
-app="$staging/WeekGlacier.app"
+app="$staging/$product_name.app"
 mkdir -p "$staging"
 /usr/bin/ditto "$built_app" "$app"
 ln -s /Applications "$staging/Applications"
 
 plist="$app/Contents/Info.plist"
-bundle_id=com.viliana.weekglacier
 version="$(/usr/bin/plutil -extract CFBundleShortVersionString raw -o - "$plist")"
 build="$(/usr/bin/plutil -extract CFBundleVersion raw -o - "$plist")"
 expected_version="$(awk '$1 == "version:" { print $2; exit }' pubspec.yaml)"
@@ -130,14 +154,19 @@ verify_app() {
   aot="$candidate/Contents/Frameworks/App.framework/App"
   [[ -x "$executable" && -s "$aot" ]] || die 'The executable or Flutter AOT framework is missing.'
   [[ "$(/usr/bin/plutil -extract CFBundleIdentifier raw -o - "$info")" == "$bundle_id" ]] ||
-    die 'The app does not use its production bundle identifier.'
+    die "The app does not use bundle identifier $bundle_id."
   [[ "$(/usr/bin/plutil -extract CFBundleShortVersionString raw -o - "$info")+$(/usr/bin/plutil -extract CFBundleVersion raw -o - "$info")" == "$expected_version" ]] ||
     die 'The app version or build number changed.'
   [[ "$(xcrun lipo -archs "$executable")" == "$host" && "$(xcrun lipo -archs "$aot")" == "$host" ]] ||
     die "The app executable and Flutter AOT framework must both target $host."
   [[ "$(/usr/bin/plutil -extract SUFeedURL raw -o - "$info")" == "$feed_url" &&
      "$(/usr/bin/plutil -extract SUPublicEDKey raw -o - "$info")" == "$public_ed_key" ]] ||
-    die 'The installed app does not pin the production update feed and key.'
+    die 'The installed app has unexpected update configuration.'
+  if $preview; then
+    [[ -z "$(plutil -extract WGAccountSigningLeaf raw -o - "$info")" &&
+       ! -d "$candidate/Contents/XPCServices/WeekGlacierAccount.xpc" ]] ||
+      die 'The preview must not contain a production account service or identity.'
+  fi
   for key in SUVerifyUpdateBeforeExtraction SURequireSignedFeed SUEnableInstallerLauncherService SUEnableAutomaticChecks SUAutomaticallyUpdate; do
     [[ "$(/usr/bin/plutil -extract "$key" raw -o - "$info")" == true ]] || die "Missing Sparkle setting $key."
   done
@@ -209,16 +238,17 @@ else
 fi
 
 filename="WeekGlacier-macOS-$arch-$version.dmg"
+if $preview; then filename="WeekGlacier-macOS-$arch-preview-$version.dmg"; fi
 dmg="$scratch/$filename"
 mkdir -p "$mount_point" "$scratch/Applications"
 {
-  /usr/bin/hdiutil create -srcfolder "$staging" -volname WeekGlacier -format UDZO -fs HFS+ "$dmg"
+  /usr/bin/hdiutil create -srcfolder "$staging" -volname "$product_name" -format UDZO -fs HFS+ "$dmg"
   /usr/bin/hdiutil attach -readonly -nobrowse -mountpoint "$mount_point" "$dmg"
 } 2>&1 | tee "$evidence/image.log"
 mounted=true
 [[ "$(readlink "$mount_point/Applications")" == /Applications ]] || die 'The DMG has no Applications shortcut.'
-installed_app="$scratch/Applications/WeekGlacier.app"
-/usr/bin/ditto "$mount_point/WeekGlacier.app" "$installed_app"
+installed_app="$scratch/Applications/$product_name.app"
+/usr/bin/ditto "$mount_point/$product_name.app" "$installed_app"
 /usr/bin/hdiutil detach "$mount_point" 2>&1 | tee -a "$evidence/image.log"
 mounted=false
 verify_app "$installed_app" 2>&1 | tee "$evidence/copied-app.log"
@@ -266,25 +296,28 @@ vault_cdhash=""
 [[ -z "$signed_app" ]] || vault_cdhash="$(cat "$scratch/vault-cdhash")"
 python3 - "$manifest" "$(git rev-parse HEAD)" "$version" "$build" "$arch" \
   "$filename" "$bytes" "$digest" "$parser_included" "$gatekeeper_status" \
-  "$evidence/gatekeeper-assessment.log" "$quarantined" "$feed_url" "$public_ed_key" "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" "$leaf" "$vault_cdhash" <<'PY'
+  "$evidence/gatekeeper-assessment.log" "$quarantined" "$feed_url" "$public_ed_key" "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" "$leaf" "$vault_cdhash" "$bundle_id" "$preview" <<'PY'
 import json
 from pathlib import Path
 import sys
 
 (
     manifest, commit, version, build, arch, filename, size, digest,
-    parser_included, gatekeeper_status, assessment_log, quarantined, feed_url, public_ed_key, host_arm, leaf, vault_cdhash,
+    parser_included, gatekeeper_status, assessment_log, quarantined, feed_url, public_ed_key, host_arm, leaf, vault_cdhash, bundle_id, preview,
 ) = sys.argv[1:]
 receipt = {
     "commit": commit,
     "version": version,
     "build": int(build),
     "arch": arch,
+    "bundle_id": bundle_id,
+    "preview": preview == "true",
     "asset": {"name": filename, "bytes": int(size), "digest": f"sha256:{digest}"},
     "native_launch": True,
     "build_host": "arm64" if host_arm == "1" else "x64",
-    "updater": {"feed_url": feed_url, "public_ed_key": public_ed_key, "require_signed_feed": True,
-                "verify_before_extraction": True, "installer_xpc": True},
+    "updater": {"enabled": False} if preview == "true" else {
+        "feed_url": feed_url, "public_ed_key": public_ed_key, "require_signed_feed": True,
+        "verify_before_extraction": True, "installer_xpc": True},
     "code_signing": {"verified": True, "leaf_sha1": leaf, "vault_id": "com.viliana.weekglacier.account",
                      "vault_cdhash": vault_cdhash} if vault_cdhash else {"verified": False},
     "adhoc_verified": not bool(vault_cdhash),

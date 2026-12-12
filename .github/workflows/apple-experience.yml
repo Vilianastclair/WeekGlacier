@@ -1,0 +1,138 @@
+name: Apple experience packages
+
+on:
+  push:
+    branches: [ci/apple-experience-20261212]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-experience-20261212
+  cancel-in-progress: true
+
+jobs:
+  package:
+    if: github.repository == 'Vilianastclair/WeekGlacier' && github.event.repository.private == false
+    name: Apple experience ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.minutes }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            machine: arm64
+            runner: macos-15
+            flutter_archive: flutter_macos_arm64
+            minutes: 45
+          - arch: x64
+            machine: x86_64
+            runner: macos-15-intel
+            flutter_archive: flutter_macos
+            minutes: 20
+    env:
+      FLUTTER_SUPPRESS_ANALYTICS: 'true'
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Prepare the pinned Flutter SDK
+        id: flutter
+        shell: bash
+        env:
+          MACHINE: ${{ matrix.machine }}
+          FLUTTER_ARCHIVE: ${{ matrix.flutter_archive }}
+        run: |
+          set -euo pipefail
+          [[ "$(uname -m)" == "$MACHINE" ]]
+          xcodebuild -version
+          sw_vers
+          version="$(plutil -extract flutter.version raw -o - tooling/versions.json)"
+          channel="$(plutil -extract flutter.channel raw -o - tooling/versions.json)"
+          archive="$RUNNER_TEMP/weekglacier-flutter.zip"
+          trap 'rm -f -- "$archive"' EXIT
+          curl --fail --location --retry 3 --silent --show-error \
+            "https://storage.googleapis.com/flutter_infra_release/releases/$channel/macos/${FLUTTER_ARCHIVE}_${version}-$channel.zip" \
+            --output "$archive"
+          /usr/bin/ditto -x -k "$archive" "$RUNNER_TEMP"
+          printf '%s\n' "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Prepare the native offline course parser
+        id: course
+        shell: bash
+        timeout-minutes: 8
+        env:
+          MACHINE: ${{ matrix.machine }}
+        run: |
+          set -euo pipefail
+          evidence=apps/client/build/weekglacier-macos/verification
+          mkdir -p "$evidence"
+          {
+            export JAVA_HOME="$(/usr/libexec/java_home -a "$MACHINE" -v 17)"
+            portable="$RUNNER_TEMP/weekglacier-portable/course_adapter"
+            archive="$RUNNER_TEMP/weekglacier-course-adapter.zip"
+            native="$RUNNER_TEMP/weekglacier-native/course_adapter"
+            python3 tooling/course_adapter_engine/build.py --dist "$portable"
+            cp apps/client/windows/course_adapter/parser.policy "$portable/parser.policy"
+            /usr/bin/ditto -c -k --keepParent "$portable" "$archive"
+            bash tooling/scripts/prepare-macos-course-adapter.sh "$archive" "$JAVA_HOME" "$native"
+            printf 'WEEKGLACIER_MAC_COURSE_RUNTIME_DIR=%s\n' "$native" >> "$GITHUB_ENV"
+          } 2>&1 | tee "$evidence/course-preparation.log"
+
+      - name: Build and open the macOS preview
+        id: macos
+        timeout-minutes: 12
+        run: bash tooling/scripts/package-macos.sh --preview --course-asset "$WEEKGLACIER_MAC_COURSE_RUNTIME_DIR"
+
+      - name: Save the macOS preview and launch evidence
+        if: ${{ !cancelled() && steps.course.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: macos-${{ matrix.arch }}-experience
+          path: |
+            apps/client/build/weekglacier-macos/WeekGlacier-macOS-*-preview-*.dmg
+            apps/client/build/weekglacier-macos/WeekGlacier-macOS-*-preview-*.json
+            apps/client/build/weekglacier-macos/verification/
+          retention-days: 5
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Build and inspect the iPhone release
+        id: iphone
+        if: ${{ !cancelled() && matrix.arch == 'arm64' && steps.flutter.outcome == 'success' }}
+        timeout-minutes: 15
+        run: python3 -u tooling/scripts/package_ios_device.py
+
+      - name: Save the iPhone device preview
+        if: ${{ !cancelled() && steps.iphone.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: iphone-device-experience
+          path: apps/client/build/ios/device-package/
+          retention-days: 5
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Verify the iPhone planner in a clean simulator
+        if: ${{ !cancelled() && steps.iphone.outcome == 'success' }}
+        id: simulator
+        shell: bash
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          mkdir -p apps/client/build/ios-planner-test
+          python3 -u tooling/scripts/test_ios_planner.py 2>&1 | tee apps/client/build/ios-planner-test/experience.log
+
+      - name: Save iPhone simulator evidence
+        if: ${{ !cancelled() && steps.simulator.outcome != 'skipped' && matrix.arch == 'arm64' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: iphone-simulator-evidence
+          path: |
+            apps/client/build/ios-planner-test/experience.log
+            apps/client/build/ios-planner-test/run-*/Planner.xcresult/
+          retention-days: 5
+          if-no-files-found: warn
