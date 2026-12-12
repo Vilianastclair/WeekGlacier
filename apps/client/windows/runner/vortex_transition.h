@@ -53,6 +53,8 @@ class VortexTransition {
   void Redirect(Target target);
   void Apply(Target target);
   void Finish(bool retain);
+  void ExpireParkedSurface();
+  void CancelParkedSurfaceExpiry();
   void Reset(bool retain);
   void System(Target target);
   bool SetNativeTransitions();
@@ -66,6 +68,7 @@ class VortexTransition {
   std::shared_ptr<int> lifetime_ = std::make_shared<int>(0);
   UINT_PTR request_id_ = 0;
   LONGLONG started_ = 0;
+  ULONGLONG parked_surface_deadline_ = 0;
   PTP_WAIT frame_wait_ = nullptr;
   std::atomic<UINT_PTR> frame_wait_token_{0};
   std::optional<POINT> anchor_;

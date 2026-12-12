@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weekglass_design_system/weekglass_design_system.dart';
@@ -12,6 +13,28 @@ double contrast(Color a, Color b) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'skin themes are reused within their platform',
+    (tester) async {
+      for (final skin in WeekGlassSkin.values) {
+        final light = WeekGlassTheme.light(skin: skin);
+        final dark = WeekGlassTheme.dark(skin: skin);
+        expect(WeekGlassTheme.light(skin: skin), same(light));
+        expect(WeekGlassTheme.dark(skin: skin), same(dark));
+        expect(light.extension<WeekGlassPalette>()!.skin, skin);
+        expect(dark.extension<WeekGlassPalette>()!.skin, skin);
+        expect(light.brightness, Brightness.light);
+        expect(dark.brightness, Brightness.dark);
+        expect(light.platform, defaultTargetPlatform);
+        expect(dark.platform, defaultTargetPlatform);
+      }
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.windows,
+      TargetPlatform.android,
+    }),
+  );
 
   test('recoloring a dark raster preserves image transparency', () async {
     final sourceRecorder = ui.PictureRecorder();

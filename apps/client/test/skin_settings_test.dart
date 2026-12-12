@@ -11,6 +11,7 @@ import 'package:weekglass/features/planner/planner_controller.dart';
 import 'package:weekglass/features/planner/planner_settings_dialog.dart';
 import 'package:weekglass/features/planner/sidebar_action.dart';
 import 'package:weekglass/features/planner/skin_picker_dialog.dart';
+import 'package:weekglass/main.dart';
 import 'package:weekglass_data/weekglass_data.dart';
 import 'package:weekglass_design_system/weekglass_design_system.dart';
 import 'package:weekglass_domain/weekglass_domain.dart';
@@ -97,6 +98,81 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
   }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
+
+  testWidgets('week navigation preserves the shell theme targets', (
+    tester,
+  ) async {
+    _size(tester, const Size(1000, 820));
+    final c = await _controller();
+    c.previewAppearance(
+      skin: WeekGlassSkin.amethyst,
+      themeMode: ThemeMode.dark,
+      glassMotion: false,
+    );
+    await tester.pumpWidget(WeekGlassApp(controller: c));
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      c.dispose();
+    });
+    final shell = find.byType(MaterialApp);
+    final before = tester.widget<MaterialApp>(shell);
+    c.setAnchorDate(DateTime(2026, 11, 2));
+    await tester.pump();
+    final after = tester.widget<MaterialApp>(shell);
+    expect(after.theme, same(before.theme));
+    expect(after.darkTheme, same(before.darkTheme));
+  });
+
+  testWidgets('strength previews preserve the gallery theme transition', (
+    tester,
+  ) async {
+    _size(tester, const Size(1000, 820));
+    final c = await _controller();
+    c.previewAppearance(
+      skin: WeekGlassSkin.amethyst,
+      themeMode: ThemeMode.dark,
+      glassMotion: false,
+    );
+    await tester.pumpWidget(_host(c));
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      c.dispose();
+    });
+    await tester.tap(find.text('打开皮肤'));
+    await tester.pumpAndSettle();
+
+    final gallery = find.byKey(const ValueKey('skin-gallery'));
+    ThemeData target() => tester
+        .element(gallery)
+        .findAncestorWidgetOfExactType<AnimatedTheme>()!
+        .data;
+    Color canvas() => WeekGlassPalette.of(tester.element(gallery)).canvas;
+    void setStrength(String key, double value) {
+      tester.widget<Slider>(find.byKey(ValueKey(key))).onChanged!(value);
+    }
+
+    final initial = target();
+    final initialCanvas = canvas();
+    setStrength('glass-strength', 1.05);
+    await tester.pump();
+    expect(c.glassStrength, 1.05);
+    expect(target(), same(initial));
+    expect(canvas(), initialCanvas);
+
+    await tester.tap(find.byKey(const ValueKey('skin-rose_quartz')));
+    await tester.pump();
+    final next = target();
+    final nextCanvas = next.extension<WeekGlassPalette>()!.canvas;
+    expect(next, isNot(same(initial)));
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(canvas(), isNot(anyOf(initialCanvas, nextCanvas)));
+    setStrength('backdrop-strength', 1.15);
+    await tester.pump();
+    expect(c.backdropStrength, 1.15);
+    expect(target(), same(next));
+    await tester.pump(const Duration(milliseconds: 160));
+    expect(canvas(), nextCanvas);
+  });
 
   test('appearance commits one pair, keeps legacy mode and falls back on unknown skin', () async {
     final preferences = SharedPreferencesAsync();

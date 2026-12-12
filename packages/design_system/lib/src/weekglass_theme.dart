@@ -2,6 +2,7 @@ import 'weekglass_geometry.dart';
 import 'weekglass_skin.dart';
 import 'crystal_decoration.dart';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 
 @immutable
@@ -592,15 +593,32 @@ class WeekGlassPalette extends ThemeExtension<WeekGlassPalette> {
 }
 
 class WeekGlassTheme {
-  static ThemeData light({WeekGlassSkin skin = WeekGlassSkin.moonstone}) =>
-      _build(
-        WeekGlassPalette.forSkin(skin, Brightness.light),
-        Brightness.light,
-      );
-  static ThemeData dark({WeekGlassSkin skin = WeekGlassSkin.moonstone}) =>
-      _build(WeekGlassPalette.forSkin(skin, Brightness.dark), Brightness.dark);
+  static final _themes =
+      <(WeekGlassSkin, Brightness, TargetPlatform), ThemeData>{};
 
-  static ThemeData _build(WeekGlassPalette palette, Brightness brightness) {
+  static ThemeData light({WeekGlassSkin skin = WeekGlassSkin.moonstone}) =>
+      _forSkin(skin, Brightness.light);
+  static ThemeData dark({WeekGlassSkin skin = WeekGlassSkin.moonstone}) =>
+      _forSkin(skin, Brightness.dark);
+
+  // Preserve the theme and its palette identity on unrelated widget updates.
+  static ThemeData _forSkin(WeekGlassSkin skin, Brightness brightness) {
+    final platform = defaultTargetPlatform;
+    return _themes.putIfAbsent(
+      (skin, brightness, platform),
+      () => _build(
+        WeekGlassPalette.forSkin(skin, brightness),
+        brightness,
+        platform,
+      ),
+    );
+  }
+
+  static ThemeData _build(
+    WeekGlassPalette palette,
+    Brightness brightness,
+    TargetPlatform platform,
+  ) {
     final scheme = ColorScheme(
       brightness: brightness,
       primary: palette.accentStrong,
@@ -632,6 +650,7 @@ class WeekGlassTheme {
       useMaterial3: true,
       extensions: [palette],
       brightness: brightness,
+      platform: platform,
       colorScheme: scheme,
       fontFamily: 'WeekGlassSans',
       fontFamilyFallback: const ['Noto Sans CJK SC', 'sans-serif'],

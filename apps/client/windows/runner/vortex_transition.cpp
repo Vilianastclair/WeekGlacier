@@ -14,6 +14,7 @@ namespace {
 using Value = flutter::EncodableValue;
 using Map = flutter::EncodableMap;
 constexpr UINT_PTR kCaptureTimer = 0x57475654;
+constexpr UINT_PTR kParkedSurfaceTimer = 0x57475655;
 constexpr UINT kRequestRestore = WM_APP + 146;
 constexpr UINT kTaskbarReady = WM_APP + 147;
 constexpr UINT kGpuReady = WM_APP + 148;
@@ -21,6 +22,7 @@ constexpr UINT kFrameReady = WM_APP + 149;
 constexpr UINT kDirectMinimize = WM_APP + 152;
 constexpr unsigned kCaptureDeadlineMs = 350;
 constexpr unsigned kAnchorGraceMs = 65;
+constexpr unsigned kParkedSurfaceMs = 3000;
 thread_local VortexTransition* ui_transition = nullptr;
 
 UINT_PTR NextToken() {
@@ -190,6 +192,7 @@ void VortexTransition::Open() {
     if (GetForegroundWindow() != window_) SingleInstance::Activate(window_);
     return;
   }
+  ExpireParkedSurface();
   if (parked_ != Target::open && renderer_.frame_ready() && anchor_ && CanAnimate() &&
       monitor_ == MonitorFromRect(&bounds_, MONITOR_DEFAULTTONULL)) {
     target_ = Target::open;
@@ -197,9 +200,8 @@ void VortexTransition::Open() {
     if (Play(0.f, true)) return;
   }
   if (CanAnimate() && (IsIconic(window_) || !IsWindowVisible(window_))) {
-    // A monitor change or failed earlier readback invalidates the parked
-    // texture. Restore the real geometry under a cloak and sample today's
-    // planner; never replay stale pixels or capture another window.
+    // Recover a fresh planner frame after the parked surface expires or
+    // becomes invalid. The existing window stays cloaked during capture.
     Request(Target::open, {}, false, true);
     return;
   }
@@ -208,6 +210,9 @@ void VortexTransition::Open() {
 
 void VortexTransition::Request(Target target, std::optional<POINT> anchor, bool find_taskbar,
                                bool fresh_restore) {
+  const auto parked_anchor = fresh_restore && parked_ != Target::open ? anchor_ : std::nullopt;
+  const auto parked_bounds = bounds_;
+  const auto parked_monitor = monitor_;
   Reset(false);
   target_ = target;
   fresh_restore_ = fresh_restore;
@@ -228,6 +233,10 @@ void VortexTransition::Request(Target target, std::optional<POINT> anchor, bool 
   monitor_ = MonitorFromRect(&bounds_, MONITOR_DEFAULTTONULL);
   if (!monitor_ || IsRectEmpty(&bounds_)) { System(target); return; }
   anchor_ = anchor;
+  if (parked_anchor && monitor_ == parked_monitor && EqualRect(&bounds_, &parked_bounds)) {
+    // Keep the same trajectory after a long park, but use the fresh pixels.
+    anchor_ = parked_anchor;
+  }
   renderer_.Warm(window_, kGpuReady, instance_token_);
   // No visible button (overflow, auto-hide, or a slow accessibility provider)
   // means an in-window reveal, never a guessed position on someone else's icon.
@@ -303,6 +312,7 @@ bool VortexTransition::Play(float start, bool reuse) {
       !SetNativeTransitions()) return false;
   frame_ = {};  // Only the current swap chain needs the immutable snapshot now.
   KillTimer(window_, kCaptureTimer);
+  CancelParkedSurfaceExpiry();
   phase_ = Phase::playing;
   playback_.Start(start, target_ == Target::open, mode_ == Mode::gentle);
   first_present_ = true;
@@ -416,11 +426,32 @@ void VortexTransition::Apply(Target target) {
 void VortexTransition::Finish(bool retain) {
   Apply(target_);
   Reset(retain);
+  if (retain && renderer_.frame_ready()) {
+    // Quick restores reuse the exact closing frame. A long park keeps only
+    // geometry; a cold restore captures the live planner under the cloak.
+    const auto deadline = GetTickCount64() + kParkedSurfaceMs;
+    if (SetTimer(window_, kParkedSurfaceTimer, kParkedSurfaceMs, nullptr)) {
+      parked_surface_deadline_ = deadline;
+    } else {
+      renderer_.Reset();
+    }
+  }
+}
+void VortexTransition::ExpireParkedSurface() {
+  if (!parked_surface_deadline_ || GetTickCount64() < parked_surface_deadline_) return;
+  CancelParkedSurfaceExpiry();
+  renderer_.Reset();
+}
+void VortexTransition::CancelParkedSurfaceExpiry() {
+  if (!parked_surface_deadline_) return;
+  KillTimer(window_, kParkedSurfaceTimer);
+  parked_surface_deadline_ = 0;
 }
 void VortexTransition::Reset(bool retain) {
   request_id_ = NextToken();
   phase_ = Phase::idle;
   KillTimer(window_, kCaptureTimer);
+  CancelParkedSurfaceExpiry();
   CancelFrameWait();
   fetching_anchor_ = false;
   fresh_restore_ = false;
@@ -455,6 +486,7 @@ void VortexTransition::System(Target target) {
 
 std::optional<LRESULT> VortexTransition::Handle(UINT message, WPARAM wparam, LPARAM lparam) {
   if (message == WM_TIMER && wparam == kCaptureTimer) { Advance(); return 0; }
+  if (message == WM_TIMER && wparam == kParkedSurfaceTimer) { ExpireParkedSurface(); return 0; }
   if (message == kTaskbarReady) { if (wparam == request_id_) Advance(); return 0; }
   if (message == kGpuReady) { if (wparam == instance_token_) Advance(); return 0; }
   if (message == kFrameReady) {

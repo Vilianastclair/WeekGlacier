@@ -126,17 +126,23 @@ struct VortexRenderer::State {
   ~State() { Reset(false); }
 
   void Reset(bool retain) {
-    if (overlay) {
-      ShowWindow(overlay, SW_HIDE);
-      shown = false;
-      if (retain) return;
-      DestroyWindow(overlay);
-      overlay = nullptr;
-    }
-    if (context) context->ClearState();
+    if (!overlay) return;
+    ShowWindow(overlay, SW_HIDE);
+    shown = false;
+    if (retain) return;
+
+    // Detach the swap chain from both the compositor and the D3D context
+    // before releasing it. Keep only the device and the reusable pipeline.
+    if (visual) visual->SetContent(nullptr);
+    if (target) target->SetRoot(nullptr);
+    if (target) composition->Commit();
+    DestroyWindow(std::exchange(overlay, nullptr));
+    context->ClearState();
     if (frame_ready) CloseHandle(std::exchange(frame_ready, nullptr));
-    visual.Reset(); target.Reset(); chain.Reset();
-    rtv.Reset(); depth.Reset(); snapshot.Reset();
+    visual.Reset(); target.Reset();
+    rtv.Reset(); depth.Reset(); snapshot.Reset(); chain.Reset();
+    // D3D11 defers destroying released resources until the context flushes.
+    context->Flush();
   }
 
   bool InitDevice() {

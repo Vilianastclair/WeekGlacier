@@ -719,43 +719,47 @@ class _LakePainter extends CustomPainter {
   final double phase, strength;
   final _LakePointer pointer;
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    final rect = Offset.zero & size;
-    final radius = math.min(WeekGlassGeometry.radius, size.shortestSide / 2);
-    final shape = RRect.fromRectAndRadius(rect, Radius.circular(radius));
-    // The surface's ClipRRect already clips the phone reflection layer.
-    if (!mobile) {
-      canvas.save();
-      canvas.clipRRect(shape);
-    }
-    final useVibrant = vibrantEvent && strength > 0;
-    if (useVibrant) {
-      final stops = dark
-          ? LiquidGlass.vibrantDarkGradient(colorKey)
-          : LiquidGlass.vibrantLightGradient(colorKey);
+  bool get _useVibrant => vibrantEvent && strength > 0;
+  Size? _brushSize;
+  Paint? _fill, _reflection, _sheen, _rim;
+
+  void _prepareBrushes(Size size, Rect rect) {
+    if (_brushSize == size) return;
+    _brushSize = size;
+    // Retain only the brushes for this surface size, not rasterized layers.
+    // Clock ticks update the reflection uniforms, not the static gradients.
+    final useVibrant = _useVibrant;
+    final stops = !useVibrant
+        ? null
+        : dark
+        ? LiquidGlass.vibrantDarkGradient(colorKey)
+        : LiquidGlass.vibrantLightGradient(colorKey);
+    if (stops != null) {
       // Scale smoothly with strength so 0% stays bare glass, 72% (default) is
       // crisp and lively, and 125% delivers maximum saturation.
       final power = (strength / LiquidGlass.defaultStrength).clamp(0.0, 1.35);
       final baseAlpha = dark
           ? (0.72 + (power - 1.0) * 0.14).clamp(0.0, 0.88)
           : (0.86 + (power - 1.0) * 0.08).clamp(0.0, 0.96);
-      final fillAlpha = power < 1.0 ? baseAlpha * math.pow(power, .65) : baseAlpha;
+      final fillAlpha = power < 1.0
+          ? baseAlpha * math.pow(power, .65)
+          : baseAlpha;
       final mid = Color.lerp(stops.top, stops.bottom, .46)!;
       final gradient = LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         stops: const [0, .48, 1],
         colors: [
-          stops.top.withValues(alpha: (fillAlpha * (dark ? .86 : .94)).clamp(0, 1)),
+          stops.top.withValues(
+            alpha: (fillAlpha * (dark ? .86 : .94)).clamp(0, 1),
+          ),
           mid.withValues(alpha: fillAlpha.clamp(0, 1)),
           stops.bottom.withValues(
             alpha: (fillAlpha * (dark ? 1.04 : 1.02)).clamp(0, 1),
           ),
         ],
       );
-      canvas.drawRect(rect, Paint()..shader = gradient.createShader(rect));
+      _fill = Paint()..shader = gradient.createShader(rect);
     } else if (!background) {
       final body = LinearGradient(
         begin: Alignment.topLeft,
@@ -769,8 +773,80 @@ class _LakePainter extends CustomPainter {
                 Colors.white.withValues(alpha: .17),
               ],
       );
-      canvas.drawRect(rect, Paint()..shader = body.createShader(rect));
+      _fill = Paint()..shader = body.createShader(rect);
     }
+    if (strength > 0) {
+      _reflection = Paint()
+        ..shader =
+            shader ??
+            LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                tint.withValues(
+                  alpha:
+                      (useVibrant ? .18 : (daylightEvent ? .27 : .13)) *
+                      strength,
+                ),
+                secondaryTint.withValues(
+                  alpha:
+                      (useVibrant ? .24 : (daylightEvent ? .08 : .04)) *
+                      strength,
+                ),
+              ],
+            ).createShader(rect);
+    }
+    if (useVibrant) {
+      _sheen = Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: const [0, .38],
+          colors: [
+            Colors.white.withValues(
+              alpha: dark ? (elevated ? .22 : .14) : (elevated ? .48 : .36),
+            ),
+            Colors.white.withValues(alpha: 0),
+          ],
+        ).createShader(rect);
+    }
+    if (!background) {
+      _rim = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = useVibrant && elevated ? 1.4 : 1.0;
+      if (stops != null) {
+        _rim!.shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: dark
+              ? [
+                  Colors.white.withValues(alpha: elevated ? .66 : .46),
+                  stops.rim.withValues(alpha: elevated ? .58 : .34),
+                ]
+              : [
+                  Colors.white.withValues(alpha: elevated ? .96 : .88),
+                  stops.rim.withValues(alpha: elevated ? .78 : .44),
+                ],
+        ).createShader(rect);
+      } else {
+        _rim!.color = Colors.white.withValues(alpha: dark ? .259 : .74);
+      }
+    }
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final rect = Offset.zero & size;
+    final radius = math.min(WeekGlassGeometry.radius, size.shortestSide / 2);
+    final shape = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+    _prepareBrushes(size, rect);
+    // The surface's ClipRRect already clips the phone reflection layer.
+    if (!mobile) {
+      canvas.save();
+      canvas.clipRRect(shape);
+    }
+    if (_fill case final fill?) canvas.drawRect(rect, fill);
     final time = inactiveTime ?? clock?.seconds ?? 0;
     if (motion) pointer.advance(time, idleThreshold: mobile ? .001 : .00001);
     final effect = shader;
@@ -798,85 +874,16 @@ class _LakePainter extends CustomPainter {
         secondaryTint.r,
         secondaryTint.g,
         secondaryTint.b,
-        useVibrant ? 1.0 : 0.0,
+        _useVibrant ? 1.0 : 0.0,
       ];
       for (var i = 0; i < values.length; i++) {
         effect.setFloat(i, values[i]);
       }
-      canvas.drawRect(rect, Paint()..shader = effect);
-    } else if (strength > 0) {
-      canvas.drawRect(
-        rect,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              tint.withValues(
-                alpha: (useVibrant ? .18 : (daylightEvent ? .27 : .13)) *
-                    strength,
-              ),
-              secondaryTint.withValues(
-                alpha: (useVibrant ? .24 : (daylightEvent ? .08 : .04)) *
-                    strength,
-              ),
-            ],
-          ).createShader(rect),
-      );
     }
-    if (useVibrant) {
-      // Subtle top crystal sheen gives tactile glass polish without clouding pigment.
-      canvas.drawRect(
-        rect,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            stops: const [0, .38],
-            colors: [
-              Colors.white.withValues(
-                alpha: dark
-                    ? (elevated ? .22 : .14)
-                    : (elevated ? .48 : .36),
-              ),
-              Colors.white.withValues(alpha: 0),
-            ],
-          ).createShader(rect),
-      );
-    }
-    if (!background) {
-      if (useVibrant) {
-        final stops = dark
-            ? LiquidGlass.vibrantDarkGradient(colorKey)
-            : LiquidGlass.vibrantLightGradient(colorKey);
-        canvas.drawRRect(
-          shape.deflate(elevated ? .7 : .5),
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = elevated ? 1.4 : 1.0
-            ..shader = LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: dark
-                  ? [
-                      Colors.white.withValues(alpha: elevated ? .66 : .46),
-                      stops.rim.withValues(alpha: elevated ? .58 : .34),
-                    ]
-                  : [
-                      Colors.white.withValues(alpha: elevated ? .96 : .88),
-                      stops.rim.withValues(alpha: elevated ? .78 : .44),
-                    ],
-            ).createShader(rect),
-        );
-      } else {
-        canvas.drawRRect(
-          shape.deflate(.5),
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1
-            ..color = Colors.white.withValues(alpha: dark ? .259 : .74),
-        );
-      }
+    if (_reflection case final reflection?) canvas.drawRect(rect, reflection);
+    if (_sheen case final sheen?) canvas.drawRect(rect, sheen);
+    if (_rim case final rim?) {
+      canvas.drawRRect(shape.deflate(_useVibrant && elevated ? .7 : .5), rim);
     }
     if (!mobile) canvas.restore();
   }

@@ -1,9 +1,11 @@
 // Sample the shipping GPU pipeline before the composition swap. All windows
 // belong to an inactive desktop; no user window is captured.
 #include "vortex_renderer.h"
+#include "brand_identity.h"
 #include <d3d11.h>
 #include <dxgi1_2.h>
 #include <wrl/client.h>
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -13,6 +15,7 @@ using Microsoft::WRL::ComPtr;
 namespace {
 bool rounded = true;
 float phase;
+std::array<BYTE,4> center_color{255,255,255,255};
 constexpr int side = 20;
 void Require(bool ok, const char* reason) {
   if (!ok) { std::fprintf(stderr,"FAIL: %s\n",reason); std::exit(2); }
@@ -63,6 +66,17 @@ void VortexProbePixels(ID3D11Device* device, ID3D11DeviceContext* context,
     }
     context->Unmap(sample.Get(),0);
   }
+  if (phase==1.f) {
+    const auto x = static_cast<UINT>((r.left+r.right)/2);
+    const auto y = static_cast<UINT>((r.top+r.bottom)/2);
+    const D3D11_BOX box{x,y,0,x+1,y+1,1};
+    context->CopySubresourceRegion(sample.Get(),0,0,0,0,back.Get(),0,&box);
+    D3D11_MAPPED_SUBRESOURCE data{};
+    Require(SUCCEEDED(context->Map(sample.Get(),0,D3D11_MAP_READ,0,&data)), "map center");
+    const auto* bytes = static_cast<const BYTE*>(data.pData);
+    Require(std::equal(center_color.begin(),center_color.end(),bytes), "current snapshot color");
+    context->Unmap(sample.Get(),0);
+  }
   std::printf("%s phase %.2f four corner alphas %d %d %d %d, edge %d\n",
       rounded?"restored":"maximized",phase,outer[0],outer[1],outer[2],outer[3],opacity);
 }
@@ -92,6 +106,23 @@ int main() {
       Require(WaitForSingleObject(screen.frame_ready(),1000)==WAIT_OBJECT_0,"handoff slot");
       Require(screen.Draw(phase,false)==VortexRenderer::Result::presented,"liquid handoff");
     }
+    const HWND overlay = FindWindowW(brand::kVortexWindowClass,nullptr);
+    const HANDLE paced = screen.frame_ready();
+    Require(overlay && IsWindowVisible(overlay) && paced,"active overlay");
+    screen.Reset(true);
+    Require(IsWindow(overlay) && !IsWindowVisible(overlay) && screen.frame_ready()==paced,
+        "quick restore retains the hidden surface");
+    Require(WaitForSingleObject(screen.frame_ready(),1000)==WAIT_OBJECT_0,"quick restore slot");
+    Require(screen.Draw(phase,false)==VortexRenderer::Result::presented,"quick restore replays the same pixels");
+    screen.Reset();
+    Require(!FindWindowW(brand::kVortexWindowClass,nullptr) && !screen.frame_ready(),"expired surface released");
+    Require(screen.Draw(phase,false)==VortexRenderer::Result::unavailable,"expired snapshot cannot replay");
+
+    center_color={0,255,0,255};
+    for (size_t i=0; i<white.size(); i+=4) white[i]=white[i+2]=0;
+    Require(screen.Prepare(owner,{80,80,400,280},{250,210},white.data(),320,200),"fresh surface on warm device");
+    Require(WaitForSingleObject(screen.frame_ready(),1000)==WAIT_OBJECT_0,"fresh restore slot");
+    Require(screen.Draw(phase,false)==VortexRenderer::Result::presented,"fresh restore presents new pixels");
   }
   DestroyWindow(owner);
 }
