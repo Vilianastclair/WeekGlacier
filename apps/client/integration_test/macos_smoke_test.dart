@@ -50,11 +50,11 @@ void main() {
     // Keep the SQLite file in the test application's own cache directory.
     // The host never opens the application's sandbox container.
     final cache = await getTemporaryDirectory();
-    expect(p.split(cache.path), contains('com.viliana.weekglass.smoke'));
+    expect(p.split(cache.path), contains('com.viliana.weekglacier.smoke'));
     await cache.create(recursive: true);
     expect(
       p.split(await cache.resolveSymbolicLinks()),
-      contains('com.viliana.weekglass.smoke'),
+      contains('com.viliana.weekglacier.smoke'),
       reason: 'The test must use the isolated smoke sandbox.',
     );
     final data = Directory(p.join(cache.path, 'weekglass-smoke-$runId'));
