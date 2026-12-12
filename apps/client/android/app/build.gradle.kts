@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -11,6 +12,10 @@ val signingIdentity = Properties().apply {
 }
 val unsignedRelease = providers.gradleProperty("weekglacierUnsignedRelease").orNull == "true" ||
     providers.gradleProperty("weekglassUnsignedRelease").orNull == "true"
+// Use the same Flutter define for the APK identity and the Dart update gate.
+val previewDefine = Base64.getEncoder().encodeToString("WEEKGLACIER_ANDROID_PREVIEW=true".toByteArray())
+val preview = providers.gradleProperty("dart-defines").orNull?.split(',')?.contains(previewDefine) == true
+check(!preview || !unsignedRelease) { "Android previews use the local development signer." }
 
 val courseEngine = rootProject.file("../../../tooling/course_adapter_engine")
 val courseDist = layout.buildDirectory.dir("course_parser").get().asFile
@@ -42,6 +47,8 @@ android {
 
     defaultConfig {
         applicationId = "com.viliana.weekglacier"
+        if (preview) applicationIdSuffix = ".preview"
+        manifestPlaceholders["weekGlacierAppLabel"] = if (preview) "WeekGlacier 体验版" else "WeekGlacier 周计划"
         minSdk = maxOf(flutter.minSdkVersion, 24)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

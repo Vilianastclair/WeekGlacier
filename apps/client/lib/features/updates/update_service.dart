@@ -90,6 +90,9 @@ class UpdateService extends ChangeNotifier {
        );
 
   static final instance = UpdateService._();
+  static const _androidPreview = bool.fromEnvironment(
+    'WEEKGLACIER_ANDROID_PREVIEW',
+  );
   static const currentVersion = String.fromEnvironment(
     'WEEKGLACIER_RELEASE_VERSION',
     defaultValue: String.fromEnvironment(
@@ -140,7 +143,10 @@ class UpdateService extends ChangeNotifier {
   bool needsInstallPermission = false;
   bool androidBackgroundDownloadUnavailable = false;
   bool get supportsUpdates =>
-      Platform.isWindows || isAndroid || isMac || _windowsInstallation != null;
+      Platform.isWindows ||
+      (isAndroid && !_androidPreview) ||
+      isMac ||
+      _windowsInstallation != null;
   final bool isAndroid;
   final bool isMac;
   late final _mac = MacUpdateBridge(

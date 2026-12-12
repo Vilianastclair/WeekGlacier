@@ -21,6 +21,7 @@ import java.util.zip.ZipFile
 class MainActivity : FlutterActivity() {
     companion object {
         private const val defaultSkinId = "moonstone"
+        private const val updatePackage = "com.viliana.weekglacier"
         private val skinAliasClasses = linkedMapOf(
             "moonstone" to "com.viliana.weekglacier.MainActivityMoonstone",
             "amethyst" to "com.viliana.weekglacier.MainActivityAmethyst",
@@ -104,6 +105,7 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        if (packageName != updatePackage) return
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.viliana.weekglacier/updates")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -254,7 +256,7 @@ class MainActivity : FlutterActivity() {
         val incoming = packageManager.getPackageArchiveInfo(apk.path, flags)
             ?: throw ApkVerificationFailure("archive_unreadable")
         val installed = packageManager.getPackageInfo(packageName, flags)
-        requireApk(incoming.packageName == packageName && packageName == "com.viliana.weekglacier", "package_name")
+        requireApk(incoming.packageName == packageName && packageName == updatePackage, "package_name")
         requireApk(expectedBuild > installedBuild(installed), "already_installed")
         requireApk(
             installedBuild(incoming) == expectedBuild && incoming.versionName == expectedVersion,

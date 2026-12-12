@@ -4,7 +4,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <application
-        android:label="WeekGlacier 周计划"
+        android:label="${weekGlacierAppLabel}"
         android:allowBackup="false"
         android:usesCleartextTraffic="false"
         android:name="${applicationName}"
@@ -27,7 +27,7 @@
             android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_moonstone"
-            android:label="WeekGlacier 周计划"
+            android:label="${weekGlacierAppLabel}"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -39,7 +39,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_amethyst"
-            android:label="WeekGlacier 周计划"
+            android:label="${weekGlacierAppLabel}"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -51,7 +51,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_rose_quartz"
-            android:label="WeekGlacier 周计划"
+            android:label="${weekGlacierAppLabel}"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -63,7 +63,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_champagne"
-            android:label="WeekGlacier 周计划"
+            android:label="${weekGlacierAppLabel}"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -75,7 +75,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_glacier"
-            android:label="WeekGlacier 周计划"
+            android:label="${weekGlacierAppLabel}"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -87,7 +87,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_graphite"
-            android:label="WeekGlacier 周计划"
+            android:label="${weekGlacierAppLabel}"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
