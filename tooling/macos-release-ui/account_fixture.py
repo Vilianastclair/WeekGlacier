@@ -29,7 +29,7 @@ class Local(BaseHTTPRequestHandler):
                 u=urlsplit(s);q=parse_qs(u.query);redirect=urlsplit(q['redirect_uri'][0])
                 require((u.scheme,u.netloc,u.path)==('https','cloud.viliana.cn','/v1/auth/authorize')
                         and set(q)=={'response_type','client_id','redirect_uri','code_challenge','code_challenge_method','state','device_id'}
-                        and q['client_id']==['weekglass-native'] and q['code_challenge_method']==['S256']
+                        and q['client_id']==['weekglacier-native'] and q['code_challenge_method']==['S256']
                         and redirect.scheme=='http' and redirect.hostname=='127.0.0.1' and redirect.path=='/oauth/callback'
                         and not u.fragment and all(len(v)==1 for v in q.values()))
                 device=str(UUID(q['device_id'][0]));state['url']=s
