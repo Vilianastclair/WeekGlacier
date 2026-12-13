@@ -174,10 +174,28 @@ final class JourneyTests: XCTestCase {
         }
         restart.click()
         print("WG_DIAG confirmed_restart")
-        // Leave the settings route as an ordinary user; it may contain pending edits.
-        if try visible("软件与通知",seconds:2) != nil {
-            app.typeKey(.escape,modifierFlags:[])
-            if try visible("本机设置",seconds:3) != nil {app.typeKey(.escape,modifierFlags:[])}
+        // The production updater intentionally waits until this settings route closes.
+        // No settings value was edited in this test. Do not manipulate the installed app.
+        let deadline=Date().addingTimeInterval(25)
+        var leftSettings=false
+        while Date()<deadline {
+            guard current()==old else {leftSettings=true;break}
+            if try visible("通知与更新",seconds:1) != nil {
+                try tap("取消")
+                print("WG_DIAG left_notification_settings")
+                continue
+            }
+            if try visible("本机设置",seconds:1) != nil {
+                let close=app.buttons.matching(NSPredicate(format:"label == %@ OR identifier == %@", "关闭设置", "关闭设置")).firstMatch
+                if close.exists && close.isHittable {close.click()} else {app.typeKey(.escape,modifierFlags:[])}
+                print("WG_DIAG closed_settings_home")
+                continue
+            }
+            if try visible("周五",seconds:1) != nil {
+                print("WG_DIAG returned_to_planner")
+                leftSettings=true;break
+            }
         }
+        XCTAssertTrue(leftSettings,"Expected the settings modal to close before Sparkle saves and relaunches")
     }
 }
