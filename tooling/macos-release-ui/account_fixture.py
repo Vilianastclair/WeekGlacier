@@ -1,5 +1,5 @@
 """Memory-only registration through the official page for this disposable runner."""
-import hashlib, json, secrets, sys, threading, time
+import hashlib, json, re, secrets, sys, threading, time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -63,12 +63,13 @@ try:
     require((root/'browser-permitted').exists())
     with sync_playwright() as p:
         stage='browser-launch'
-        browser=p.chromium.launch(chromium_sandbox=True,headless=True)
+        browser=p.chromium.launch(chromium_sandbox=True,headless=False)
         ctx=browser.new_context(accept_downloads=False)
         try:
             stage='authorize-navigation'
-            tab=ctx.new_page();tab.goto(state.pop('url'),wait_until='domcontentloaded',timeout=30000)
+            tab=ctx.new_page();response=tab.goto(state.pop('url'),wait_until='commit',timeout=30000)
             require(tab.url.startswith(ORIGIN+'/v1/auth/authorize?'))
+            if response and response.status >= 400: print('Disposable authorization HTTP status:',response.status,flush=True)
             stage='registration-controls'
             tab.locator('#login a[href="#register"]').click()
             frm=tab.locator('#register form')
@@ -94,7 +95,8 @@ try:
         time.sleep(.5)
 except Exception as ex:
     # Playwright exception text may embed the authorization URL. Report only class.
-    detail=next((x for x in ('ERR_CONNECTION_RESET','ERR_CONNECTION_REFUSED','ERR_CERT_AUTHORITY_INVALID','ERR_NAME_NOT_RESOLVED','ERR_TIMED_OUT','ERR_ABORTED','ERR_PROXY_CONNECTION_FAILED','Timeout','TargetClosed') if x in str(ex)),'redacted')
+    code=re.search(r'net::(ERR_[A-Z0-9_]{2,60})\b',str(ex))
+    detail=code.group(1) if code else ('timeout' if 'Timeout' in str(ex) else 'redacted')
     print('Disposable first sign in:',stage,type(ex).__name__,detail,flush=True);evidence('failure')
 finally:
     stop.set()
