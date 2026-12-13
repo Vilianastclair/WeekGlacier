@@ -145,11 +145,22 @@ class CalendarCodec {
       if (rows.length > maxEvents) {
         throw const FormatException('文件超过 5000 条，请拆分后导入。');
       }
-      for (final row in rows) {
+      for (final (index, row) in rows.indexed) {
+        final origin = format == CalendarFileFormat.csv
+            ? 'CSV 第 ${row['_csvRow']} 行'
+            : 'JSON 第 ${index + 1} 项';
         try {
-          add(_record(row, timeZoneId));
+          final event = _record(row, timeZoneId);
+          final value = row['color']?.toString().trim() ?? '';
+          if (value.isNotEmpty &&
+              messages.length < 12 &&
+              _color(value) == null) {
+            messages.add('$origin：颜色未识别，已按雾蓝处理。');
+          }
+          add(event);
         } catch (error) {
-          invalid(error);
+          final why = error is FormatException ? error.message : '格式不完整，已跳过。';
+          invalid(FormatException('$origin：$why'));
         }
       }
     }
@@ -279,7 +290,7 @@ class CalendarCodec {
           ? null
           : 'cio-series-${_hash(field('seriesId')).substring(0, 24)}',
       notes: field('notes'),
-      color: _color(field('color')),
+      color: _color(field('color')) ?? EventColor.mistBlue,
     );
   }
 
@@ -402,11 +413,12 @@ class CalendarCodec {
         !headers.contains('end')) {
       throw const FormatException('CSV 需要“名称、开始、结束”三列；也支持 title、start、end。');
     }
-    return rows
+    return rows.indexed
         .skip(1)
-        .where((row) => row.any((s) => s.isNotEmpty))
-        .map(
-          (row) => {
+        .where((entry) => entry.$2.any((s) => s.isNotEmpty))
+        .map((entry) {
+          final (index, row) = entry;
+          return <String, dynamic>{
             for (var i = 0; i < headers.length && i < row.length; i++)
               headers[i]:
                   // Our CSV uses an apostrophe to neutralize spreadsheet formulas.
@@ -414,8 +426,9 @@ class CalendarCodec {
                       RegExp(r"^'[=+@\-\t\r]").hasMatch(row[i])
                   ? row[i].substring(1)
                   : row[i],
-          },
-        )
+            '_csvRow': index + 1,
+          };
+        })
         .toList();
   }
 
@@ -734,7 +747,9 @@ class CalendarCodec {
           : 'cio-series-${_hash(customSeries).substring(0, 24)}',
       nativeId: customId.isEmpty ? null : customId,
       notes: notes,
-      color: _color(customColor.isEmpty ? value('COLOR') : customColor),
+      color:
+          _color(customColor.isEmpty ? value('COLOR') : customColor) ??
+          EventColor.mistBlue,
     );
   }
 
@@ -784,12 +799,28 @@ class CalendarCodec {
   static String _icsStamp(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}${_two(d.month)}${_two(d.day)}T${_two(d.hour)}${_two(d.minute)}${_two(d.second)}Z';
   static String _two(int n) => n.toString().padLeft(2, '0');
-  static EventColor _color(String value) {
-    value = value.trim();
+  // Stable interchange values match the daylight event editor swatches.
+  static const colorHex = <EventColor, String>{
+    EventColor.mistBlue: '#BEE3FF',
+    EventColor.lavender: '#E7CCFF',
+    EventColor.sageGreen: '#B5F4E6',
+    EventColor.softPeach: '#FFD5B5',
+    EventColor.rose: '#FFC1DF',
+    EventColor.warmSand: '#FFEA9E',
+    EventColor.slate: '#CEDCF8',
+  };
+
+  static EventColor? _color(String value) {
+    value = value.trim().toLowerCase();
+    final hex = value.startsWith('#') ? value : '#$value';
     for (final color in EventColor.values) {
-      if (value == color.key || value == color.label) return color;
+      if (value == color.key ||
+          value == color.label ||
+          hex == colorHex[color]!.toLowerCase()) {
+        return color;
+      }
     }
-    return switch (value.toLowerCase()) {
+    return switch (value) {
       'blue' || '#7f9bc9' || '蓝色' => EventColor.mistBlue,
       'purple' || 'violet' || '紫色' => EventColor.lavender,
       'green' || 'teal' || '绿色' || '青色' => EventColor.sageGreen,
@@ -797,7 +828,7 @@ class CalendarCodec {
       'red' || 'pink' || '红色' || '粉色' => EventColor.rose,
       'yellow' || 'gold' || '黄色' || '金色' => EventColor.warmSand,
       'gray' || 'grey' || '灰色' => EventColor.slate,
-      _ => EventColor.mistBlue,
+      _ => null,
     };
   }
 

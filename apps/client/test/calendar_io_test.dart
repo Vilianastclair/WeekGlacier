@@ -36,6 +36,71 @@ void main() {
         seriesId: 'fictional-series',
       );
 
+  test('CSV palette accepts labels, keys and hex; bad rows are identified', () {
+    for (final color in EventColor.values) {
+      final hex = CalendarCodec.colorHex[color]!;
+      for (final form in [
+        hex,
+        hex.substring(1).toLowerCase(),
+        color.label,
+        color.key,
+      ]) {
+        final result = decode(
+          '名称,开始,结束,颜色\n自习,2026-12-15 08:00,2026-12-15 09:00,$form',
+          format: CalendarFileFormat.csv,
+        );
+        expect(result.events.single.color, color);
+        expect(result.messages, isEmpty);
+      }
+    }
+    final result = decode(
+      '名称,开始,结束,颜色\n\n错误,错,2026-12-15 09:00,冰青\n'
+      '自习,2026-12-15 08:00,2026-12-15 09:00,#BADBAD',
+      format: CalendarFileFormat.csv,
+    );
+    expect(result.skippedCount, 1);
+    expect(result.events.single.color, EventColor.mistBlue);
+    expect(result.messages.first, contains('第 3 行'));
+    expect(result.messages.last, contains('第 4 行：颜色未识别'));
+  });
+
+  final fixture = Platform.environment['WG_IMPORT_CHECK_CSV'];
+  if (fixture != null) {
+    test('private local CSV preserves all timed rows and deduplicates', () {
+      final text = CalendarCodec.decodeText(File(fixture).readAsBytesSync());
+      final rows = CalendarCodec.parseCsv(text).skip(1).toList();
+      final starts = rows.map((row) => DateTime.parse(row[1])).toList()..sort();
+      CalendarImportResult read(List<CalendarEvent> existing) => codec.decode(
+        text: text,
+        format: CalendarFileFormat.csv,
+        timeZoneId: 'Asia/Shanghai',
+        rangeStart: starts.first.subtract(const Duration(days: 1)),
+        rangeEnd: starts.last.add(const Duration(days: 2)),
+        existing: existing,
+      );
+      final result = read([]);
+      expect(result.messages, isEmpty);
+      expect(result.events.length, rows.length);
+      for (final row in rows) {
+        final start = DateTime.parse('${row[1]}+08:00');
+        final end = DateTime.parse('${row[2]}+08:00');
+        expect(
+          result.events.any(
+            (event) =>
+                event.title == row[0] &&
+                event.startUtc == start &&
+                event.endUtc == end &&
+                (event.notes ?? '') == row[3] &&
+                event.color.label == row[4] &&
+                event.timeZoneId == row[5],
+          ),
+          isTrue,
+        );
+      }
+      expect(read(result.events).duplicateCount, rows.length);
+    });
+  }
+
   test('ICS local TZID, folded Chinese, escaped notes and location', () {
     final result = decode(
       ics(

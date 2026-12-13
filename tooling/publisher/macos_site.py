@@ -36,12 +36,13 @@ PAGE = """<!doctype html>
 <title>下载 {product} macOS 版</title>
 <link rel="icon" href="{mark}" type="image/png">
 <link rel="stylesheet" href="/assets/weekglass.css?v=20261126-icp">
+<script defer src="/assets/download.js"></script>
 </head><body>
 <header class="shell top"><a class="brand" href="/"><img src="{mark}" width="34" height="34" alt="">{product}</a></header>
 <main class="shell page">
   <h1>下载 macOS 版</h1>
   <p>在苹果菜单的「关于本机」查看芯片或处理器。</p>
-  <nav class="hero-actions" aria-label="选择安装包"><a class="button primary" href="/download/macos-arm64">下载 Apple 芯片版</a><a class="button" href="/download/macos-x64">下载 Intel 版</a></nav>
+  <nav class="hero-actions" aria-label="选择安装包"><a class="button" href="/download/macos-arm64">下载 Apple 芯片版</a><a class="button" href="/download/macos-x64">下载 Intel 版</a></nav>
   <details><summary>如何安装？</summary><p>打开 DMG，把 {product} 拖入「应用程序」。此版本未经 Apple 公证。如果首次打开时系统提示无法验证开发者，可按<a href="https://support.apple.com/zh-cn/102445">Apple 的说明</a>单独允许 {product}。</p></details>
 </main>
 </body></html>""".format(product=PRODUCT, mark=MARK_ASSET)

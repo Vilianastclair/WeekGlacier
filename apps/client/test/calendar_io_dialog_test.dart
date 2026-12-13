@@ -69,6 +69,21 @@ void main() {
       await tester.tap(find.text('导入入口'));
       await tester.pumpAndSettle();
       expect(find.text('选择文件'), findsOneWidget);
+      final guide = tester.widget<SelectableText>(
+        find.byWidgetPredicate(
+          (w) => w is SelectableText && (w.data?.contains('色号') ?? false),
+        ),
+      );
+      final palette = WeekGlassPalette.of(tester.element(find.text('选择文件')));
+      for (final color in EventColor.values) {
+        final hex = palette
+            .eventColor(color.key)
+            .toARGB32()
+            .toRadixString(16)
+            .substring(2)
+            .toUpperCase();
+        expect(guide.data, contains('${color.label}  #$hex  ${color.key}'));
+      }
       expect(tester.takeException(), isNull);
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
@@ -179,58 +194,81 @@ void main() {
     c.dispose();
   });
 
-  testWidgets(
-    'fixture import previews, saves atomically, and undo removes the batch',
-    (tester) async {
-      tester.view.physicalSize = const Size(1000, 760);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      final oldPicker = FilePickerPlatform.instance;
-      FilePickerPlatform.instance = _FixturePicker();
-      addTearDown(() => FilePickerPlatform.instance = oldPicker);
-      final c = await controller();
-      await tester.pumpWidget(app(c));
-      await tester.tap(find.text('导入入口'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('选择文件'));
-      for (
-        var i = 0;
-        i < 100 && find.text('虚构导入日程 1').evaluate().isEmpty;
-        i++
-      ) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)),
-        );
-        await tester.pump(const Duration(milliseconds: 20));
-      }
-      expect(find.text('虚构导入日程 1'), findsOneWidget);
-      expect(c.events, isEmpty);
-      await tester.tap(find.text('导入 2 项'));
-      for (var i = 0; i < 100 && c.events.isEmpty; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)),
-        );
-        await tester.pump(const Duration(milliseconds: 20));
-      }
-      await tester.pumpAndSettle();
-      expect(c.events.length, 2);
-      expect((await c.repository.getAllEvents()).length, 2);
-      expect(find.text('撤销'), findsOneWidget);
-      await tester.tap(find.text('撤销'));
-      for (var i = 0; i < 100 && c.events.isNotEmpty; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)),
-        );
-        await tester.pump(const Duration(milliseconds: 20));
-      }
-      expect(c.events, isEmpty);
-      expect(await c.repository.getAllEvents(), isEmpty);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
-      c.dispose();
-    },
-  );
+  for (final timeout in [null, 5, 20]) {
+    testWidgets(
+      timeout == null
+          ? 'fixture import previews, saves atomically, and undo removes the batch'
+          : 'fixture import notice expires after $timeout seconds and keeps the batch',
+      (tester) async {
+        if (timeout == 20) {
+          tester.platformDispatcher.accessibilityFeaturesTestValue =
+              const FakeAccessibilityFeatures(accessibleNavigation: true);
+          addTearDown(
+            tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+          );
+        }
+        tester.view.physicalSize = const Size(1000, 760);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final oldPicker = FilePickerPlatform.instance;
+        FilePickerPlatform.instance = _FixturePicker();
+        addTearDown(() => FilePickerPlatform.instance = oldPicker);
+        final c = await controller();
+        await tester.pumpWidget(app(c));
+        await tester.tap(find.text('导入入口'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('选择文件'));
+        for (
+          var i = 0;
+          i < 100 && find.text('虚构导入日程 1').evaluate().isEmpty;
+          i++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        expect(find.text('虚构导入日程 1'), findsOneWidget);
+        expect(c.events, isEmpty);
+        await tester.tap(find.text('导入 2 项'));
+        for (var i = 0; i < 100 && c.events.isEmpty; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        await tester.pumpAndSettle();
+        expect(c.events.length, 2);
+        expect((await c.repository.getAllEvents()).length, 2);
+        expect(find.text('撤销'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 2));
+        expect(find.byType(SnackBarAction), findsOneWidget);
+        if (timeout != null) {
+          await tester.pump(Duration(seconds: timeout - 3));
+          expect(find.byType(SnackBarAction), findsOneWidget);
+          await tester.pump(const Duration(seconds: 2));
+          await tester.pumpAndSettle();
+          expect(find.byType(SnackBar), findsNothing);
+          expect((await c.repository.getAllEvents()).length, 2);
+          expect(c.canUndo, isTrue);
+        } else {
+          await tester.tap(find.text('撤销'));
+          for (var i = 0; i < 100 && c.events.isNotEmpty; i++) {
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 20)),
+            );
+            await tester.pump(const Duration(milliseconds: 20));
+          }
+          expect(c.events, isEmpty);
+          expect(await c.repository.getAllEvents(), isEmpty);
+        }
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        c.dispose();
+      },
+    );
+  }
 
   test('save helper sends extension, MIME, bytes and cancellation to native picker', () async {
     final old = FilePickerPlatform.instance;

@@ -55,6 +55,17 @@ bool IsMinimizeCommand(UINT command) {
   return command == SW_MINIMIZE || command == SW_SHOWMINIMIZED ||
          command == SW_SHOWMINNOACTIVE;
 }
+// Let USER32 own both sides of a maximized taskbar toggle. Cancelling
+// HCBT_MINMAX and posting a later minimize leaves the window maximized
+// during the shell request and races a following restore/activation.
+bool NativeMaximizedToggle(HWND window) {
+  if (IsZoomed(window)) return true;
+  if (!IsIconic(window)) return false;
+  WINDOWPLACEMENT placement{};
+  placement.length = sizeof(placement);
+  return GetWindowPlacement(window, &placement) &&
+         (placement.flags & WPF_RESTORETOMAXIMIZED) != 0;
+}
 bool IsOwnThread(DWORD id) {
   if (!id) return false;
   if (id == GetCurrentThreadId()) return true;
@@ -112,7 +123,8 @@ LRESULT CALLBACK VortexTransition::OnMinMax(int code, WPARAM hwnd, LPARAM comman
   auto* self = ui_transition;
   if (code == HCBT_MINMAX && self && reinterpret_cast<HWND>(hwnd) == self->window_ &&
       !self->native_ && self->first_frame_ && IsMinimizeCommand(LOWORD(command)) &&
-      self->CanAnimate() && PostMessageW(self->window_, kDirectMinimize, LOWORD(command), 0)) {
+      !NativeMaximizedToggle(self->window_) && self->CanAnimate() &&
+      PostMessageW(self->window_, kDirectMinimize, LOWORD(command), 0)) {
     return 1;
   }
   return CallNextHookEx(nullptr, code, hwnd, command);
@@ -161,6 +173,10 @@ void VortexTransition::FirstFrame() {
 void VortexTransition::Minimize() { MinimizeWithCommand(SW_MINIMIZE); }
 void VortexTransition::MinimizeWithCommand(int command) {
   minimize_command_ = command;
+  if (IsZoomed(window_)) {
+    System(Target::minimized);
+    return;
+  }
   if (phase_ == Phase::playing) { Redirect(Target::minimized); return; }
   if (phase_ == Phase::waiting && target_ == Target::minimized) return;
   if (IsIconic(window_) || !IsWindowVisible(window_)) {
@@ -505,6 +521,16 @@ std::optional<LRESULT> VortexTransition::Handle(UINT message, WPARAM wparam, LPA
     Reset(false);
   }
   if (message == kRequestRestore) { if (IsIconic(window_)) Open(); return 0; }
+  if (message == WM_SIZE && wparam == SIZE_MINIMIZED && phase_ != Phase::idle) {
+    // A direct ShowWindow can supersede an in-flight animated restore.
+    // Drop its pending frame so it cannot reopen the minimized HWND.
+    Reset(false);
+    parked_ = Target::minimized;
+  }
+  if ((message == WM_SYSCOMMAND || message == WM_QUERYOPEN) &&
+      NativeMaximizedToggle(window_)) {
+    return {};
+  }
   if (message == WM_SYSCOMMAND && mode_ != Mode::system) {
     if ((wparam & 0xfff0) == SC_MINIMIZE) { Minimize(); return 0; }
     if ((wparam & 0xfff0) == SC_RESTORE &&

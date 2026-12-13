@@ -131,7 +131,10 @@ class _CalendarImportDialogState extends State<CalendarImportDialog> {
       if (result.duplicateCount > 0) '${result.duplicateCount} 项重复',
       if (result.skippedCount > 0) '${result.skippedCount} 项超出范围或格式不支持',
     ];
-    final summary = skipped.isEmpty ? '' : '。已跳过 ${skipped.join('、')}';
+    final summary = [
+      if (skipped.isNotEmpty) '。已跳过 ${skipped.join('、')}',
+      if (result.messages.isNotEmpty) '\n${result.messages.take(2).join('\n')}',
+    ].join();
     if (result.events.isEmpty) {
       setState(() => _phoneResult = '没有新的日程可导入$summary。');
       return;
@@ -236,6 +239,16 @@ class _CalendarImportDialogState extends State<CalendarImportDialog> {
     Navigator.of(context).pop();
   }
 
+  Widget _importGuide() => SelectableText(
+    'CSV 请保存为 UTF-8，用英文逗号分列。名称、开始、结束必填，备注、颜色、时区可省略。\n'
+    '名称,开始,结束,备注,颜色,时区\n'
+    '自习,2026-12-15 08:00,2026-12-15 09:00,图书馆,冰青,Asia/Shanghai\n\n'
+    '颜色任选下列中文名、色号或英文标识，留空默认雾蓝。色号以浅色模式为准。\n'
+    '${EventColor.values.map((c) => "${c.label}  ${CalendarCodec.colorHex[c]}  ${c.key}").join("\n")}\n\n'
+    '时区留空使用应用时区。JSON 可用导出的文件，或填含 title、start、end 的对象数组。'
+    'ICS 请使用日历应用导出的日历文件。只导入日期范围内的定时日程，重复项自动跳过。',
+  );
+
   Widget _buildPhoneImport(BuildContext context) => PopScope(
     canPop: !_busy,
     child: GlassAlertDialog(
@@ -247,6 +260,11 @@ class _CalendarImportDialogState extends State<CalendarImportDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const Text('ICS、CSV 或 JSON'),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: const Text('导入格式与颜色'),
+              children: [_importGuide()],
+            ),
             const SizedBox(height: 12),
             Container(
               decoration: WeekGlassPalette.of(context).glassDecoration(),
@@ -373,12 +391,7 @@ class _CalendarImportDialogState extends State<CalendarImportDialog> {
                     ? Container(
                         decoration: palette.glassDecoration(),
                         padding: const EdgeInsets.all(18),
-                        child: const Center(
-                          child: Text(
-                            '选择文件后先核对预览。\n相同日程会自动跳过，导入后可撤销。\n\nCSV 列：名称、开始、结束、备注、颜色、时区\n时间示例：2026-11-06 08:00',
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
+                        child: SingleChildScrollView(child: _importGuide()),
                       )
                     : ListView(
                         children: [
@@ -445,7 +458,7 @@ class _CalendarImportDialogState extends State<CalendarImportDialog> {
                                 overflow: TextOverflow.ellipsis,
                               ),
                               subtitle: Text(
-                                '${DateFormat('M月d日 HH:mm').format(event.startLocal)} — ${DateFormat('M月d日 HH:mm').format(event.endLocal)}${widget.controller.sleep.allows(event) ? '' : ' · 与睡眠重叠'}',
+                                '${DateFormat('M月d日 HH:mm').format(event.startLocal)} — ${DateFormat('M月d日 HH:mm').format(event.endLocal)}  ${event.color.label}${widget.controller.sleep.allows(event) ? '' : ' · 与睡眠重叠'}',
                               ),
                             ),
                           if (preview.events.isEmpty)
@@ -678,11 +691,15 @@ void _showFileResult(
 }) {
   final messenger = ScaffoldMessenger.of(context);
   final iPhone = Theme.of(context).platform == TargetPlatform.iOS;
-  if (iPhone) messenger.clearSnackBars();
+  if (iPhone || action != null) messenger.clearSnackBars();
   messenger.showSnackBar(
     SnackBar(
       content: Text(result),
-      duration: duration,
+      // Flutter otherwise keeps a SnackBar with an action open indefinitely.
+      persist: false,
+      duration: action != null && MediaQuery.accessibleNavigationOf(context)
+          ? const Duration(seconds: 20)
+          : duration,
       action: action,
       behavior: iPhone ? SnackBarBehavior.floating : null,
       margin: iPhone

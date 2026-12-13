@@ -277,11 +277,14 @@ class _TimetableImageImportDialogState
     if (!mounted) return;
     final controller = widget.controller;
     final messenger = ScaffoldMessenger.of(context);
+    final accessible = MediaQuery.accessibleNavigationOf(context);
     Navigator.pop(context, true);
+    messenger.clearSnackBars();
     messenger.showSnackBar(
       SnackBar(
         content: Text('已导入 ${events.length} 项课程日程'),
-        duration: const Duration(seconds: 8),
+        persist: false,
+        duration: Duration(seconds: accessible ? 20 : 8),
         action: SnackBarAction(
           label: '撤销',
           onPressed: () async {

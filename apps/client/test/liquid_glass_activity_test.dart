@@ -157,6 +157,44 @@ void main() {
   );
 
   for (final mobile in [false, true]) {
+    testWidgets('ambient paint budget and local input (mobile: $mobile)', (
+      tester,
+    ) async {
+      await tester.runAsync(LiquidGlass.load);
+      final captures = [GlobalKey(), GlobalKey()];
+      await tester.pumpWidget(
+        _host(captures: captures, active: [true, true], mobile: mobile),
+      );
+      await tester.pump();
+      final touched = _opticalBoundary(tester, 0);
+      final other = _opticalBoundary(tester, 1);
+      other.debugResetMetrics();
+      var requested = 0;
+      for (var i = 0; i < 120; i++) {
+        if (tester.binding.hasScheduledFrame) requested++;
+        await tester.pump(const Duration(microseconds: 8334));
+      }
+      expect(other.debugAsymmetricPaintCount, inInclusiveRange(18, 22));
+      expect(
+        requested,
+        lessThan(30),
+        reason: 'The clock must sleep between ambient frames',
+      );
+      final touch = await tester.startGesture(
+        tester.getCenter(find.byKey(captures.first)),
+      );
+      touched.debugResetMetrics();
+      other.debugResetMetrics();
+      await _advance(tester, 24);
+      expect(touched.debugAsymmetricPaintCount, greaterThanOrEqualTo(23));
+      expect(other.debugAsymmetricPaintCount, inInclusiveRange(7, 9));
+      await touch.cancel();
+      await _advance(tester, 60);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+
     testWidgets(
       '${mobile ? 'Phone' : 'Desktop'} touch wake returns to the lake field',
       (tester) async {

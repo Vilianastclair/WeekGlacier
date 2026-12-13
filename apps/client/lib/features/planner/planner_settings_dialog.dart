@@ -11,6 +11,7 @@ import '../cloud/cloud_service_button.dart';
 import '../cloud/cloud_settings_dialog.dart';
 import '../updates/update_service.dart';
 import '../updates/update_settings_tile.dart';
+import 'calendar_access_dialog.dart';
 import 'planner_actions.dart';
 import 'planner_controller.dart';
 import 'sidebar_action.dart';
@@ -469,6 +470,16 @@ class _SettingsDialogState extends State<_SettingsDialog> {
   ];
 
   List<Widget> _dataContent(BuildContext context) => [
+    if (_desktop)
+      _SettingsRow(
+        icon: Icons.link,
+        title: 'AI 日程连接',
+        subtitle: '临时授权本机工具读取或修改日程',
+        onTap: () => showDialog<void>(
+          context: context,
+          builder: (_) => CalendarAccessDialog(controller),
+        ),
+      ),
     for (final (action, text) in [
       (SidebarAction.importEvents, _iPhone ? 'ICS、CSV 或 JSON' : '从日历文件或课表图片导入'),
       (SidebarAction.courses, '从学校教务系统导入'),

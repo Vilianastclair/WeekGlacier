@@ -309,7 +309,13 @@ class _LakeClock extends ChangeNotifier {
   }
   late final Ticker ticker;
   double seconds = 0;
-  Duration previous = Duration.zero;
+  // Slow drift does not need a full scene at monitor refresh rate. Sleep
+  // between paints instead of scheduling (and then discarding) vsyncs.
+  static const _ambient = Duration(milliseconds: 50);
+  Timer? _wake;
+  Duration? _previous;
+  Duration? _nextAmbient;
+  final _interactive = <_LakePointer, double>{};
   bool _active = false;
 
   set active(bool value) {
@@ -318,24 +324,53 @@ class _LakeClock extends ChangeNotifier {
     _sync();
   }
 
+  void interact(_LakePointer pointer) {
+    if (!_active || !hasListeners) return;
+    _interactive[pointer] = seconds + .65;
+    _wake?.cancel();
+    _wake = null;
+    _sync();
+  }
+
   void _sync() {
     if (_active && hasListeners) {
-      if (!ticker.isActive) {
-        previous = Duration.zero;
-        ticker.start();
-      }
+      if (_wake == null && !ticker.isActive) ticker.start();
     } else {
+      _wake?.cancel();
+      _wake = null;
+      _previous = _nextAmbient = null;
+      _interactive.clear();
       ticker.stop();
     }
   }
 
-  void _tick(Duration elapsed) {
-    final delta = ((elapsed - previous).inMicroseconds / 1e6).clamp(0.0, .05);
-    previous = elapsed;
-    seconds += delta;
-    // Vsync also carries touch/wake/ripple feedback. Dropping the fractional
-    // remainder of a 30 Hz cap produced uneven 20–30 Hz steps on 60 Hz displays.
-    notifyListeners();
+  void _tick(Duration _) {
+    final now = SchedulerBinding.instance.currentFrameTimeStamp;
+    final elapsed = now - (_previous ?? now);
+    _previous = now;
+    seconds += (elapsed.inMicroseconds / 1e6).clamp(0.0, .1);
+    _interactive.removeWhere(
+      (pointer, until) => until < seconds || !pointer.listening,
+    );
+    final due = _nextAmbient ?? now;
+    if (now >= due) {
+      _nextAmbient = now - due >= _ambient ? now + _ambient : due + _ambient;
+      notifyListeners();
+    } else {
+      // Only invalidate the surfaces under a finger/cursor at full vsync.
+      for (final pointer in _interactive.keys) {
+        pointer.repaint();
+      }
+    }
+    if (_interactive.isEmpty && _active && hasListeners) {
+      ticker.stop();
+      // Wake just before the desired vsync; timers themselves never paint.
+      final wait = _nextAmbient! - now - const Duration(milliseconds: 6);
+      _wake = Timer(wait, () {
+        _wake = null;
+        _sync();
+      });
+    }
   }
 
   @override
@@ -352,6 +387,8 @@ class _LakeClock extends ChangeNotifier {
 
   @override
   void dispose() {
+    _wake?.cancel();
+    _interactive.clear();
     ticker.dispose();
     super.dispose();
   }
@@ -563,6 +600,7 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
                 );
                 pointer.target = pointer.press;
                 pointer.targetActive = 1;
+                material?.clock.interact(pointer);
               }
             : null,
         onPointerMove: motion
@@ -572,6 +610,7 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
                   (event.localPosition.dy / size.maxHeight).clamp(0, 1),
                 );
                 pointer.targetActive = 1;
+                material?.clock.interact(pointer);
               }
             : null,
         onPointerUp: (event) {
@@ -587,6 +626,7 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
                     (event.localPosition.dy / size.maxHeight).clamp(0, 1),
                   );
                   pointer.targetActive = 1;
+                  material?.clock.interact(pointer);
                 }
               : null,
           onExit: (_) => pointer.targetActive = 0,
@@ -647,12 +687,15 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
 
   @override
   void dispose() {
+    pointer.dispose();
     shader?.dispose();
     super.dispose();
   }
 }
 
-class _LakePointer {
+class _LakePointer extends ChangeNotifier {
+  bool get listening => hasListeners;
+  void repaint() => notifyListeners();
   Offset target = const Offset(.35, .38);
   Offset current = const Offset(.35, .38);
   double targetActive = 0, active = 0, lastTime = 0;
@@ -702,7 +745,9 @@ class _LakePainter extends CustomPainter {
     required this.mobile,
     required this.pointer,
     required this.background,
-  }) : super(repaint: active ? clock : null);
+  }) : super(
+         repaint: active && motion ? Listenable.merge([clock, pointer]) : null,
+       );
   final _LakeClock? clock;
   final bool active;
   final double? inactiveTime;
