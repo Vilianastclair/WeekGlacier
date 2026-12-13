@@ -1,0 +1,94 @@
+name: WeekGlacier macOS app update
+on:
+  push:
+    branches: [validation/macos-release-public-79]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  journey:
+    if: github.repository == 'Vilianastclair/WeekGlacier' && github.event.repository.private == false
+    runs-on: macos-15
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Create baseline delivery commitment
+        run: python3 tooling/macos-release-ui/preview_bridge.py request "$RUNNER_TEMP/baseline-preview" "${GITHUB_RUN_ID}1"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: WeekGlacier baseline delivery request
+          path: ${{ runner.temp }}/baseline-preview/request.json
+          retention-days: 1
+      - name: Install the actual signed release disk image
+        run: |
+          set -euo pipefail
+          bash tooling/macos-release-ui/receive-baseline.sh
+          package_run="$(cat tooling/macos-release-ui/package-run)"
+          [[ "$package_run" =~ ^[1-9][0-9]*$ ]]
+          echo "CANDIDATE_RUN=$package_run" >> "$GITHUB_ENV"
+          baseline="$(python3 tooling/macos-account/version.py a)"
+          successor="$(python3 tooling/macos-account/version.py b)"
+          printf 'BASELINE=%s\nSUCCESSOR=%s\n' "$baseline" "$successor" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/mount" "$HOME/Applications/WeekGlacierJourney"
+          hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/mount" "$RUNNER_TEMP/image/WeekGlacier-macOS-arm64-${baseline%+*}.dmg"
+          ditto "$RUNNER_TEMP/mount/WeekGlacier.app" "$HOME/Applications/WeekGlacierJourney/WeekGlacier.app"
+          hdiutil detach "$RUNNER_TEMP/mount"
+          codesign --verify --strict --deep -R '=identifier "com.viliana.weekglacier" and certificate leaf = H"942A2793EB98F519A4D23E5626C96D2EED0FA03C"' "$HOME/Applications/WeekGlacierJourney/WeekGlacier.app"
+          open "$HOME/Applications/WeekGlacierJourney/WeekGlacier.app"
+      - name: Prepare the ordinary interface driver
+        run: |
+          set -euo pipefail
+          w="$RUNNER_TEMP/ordinary-ui"; mkdir "$w"
+          python3 -m venv "$w/env"
+          "$w/env/bin/python" -m pip -q install playwright cryptography==47.0.0
+          cp tooling/macos-release-ui/Journey.swift "$w/"
+          printf '#import <AppKit/AppKit.h>\nint main(int argc,const char **argv){return NSApplicationMain(argc,argv); }\n' > "$w/main.m"
+          if ! ruby -rxcodeproj -e true 2>/dev/null; then
+            export GEM_HOME="$RUNNER_TEMP/ui-gems"
+            gem install xcodeproj -v 1.27.0 --no-document
+          fi
+          ruby tooling/macos-release-ui/make-project.rb "$w"
+          xcrun swiftc tooling/macos-release-ui/watch_upgrade.swift -o "$w/observe"
+          xcodebuild -quiet -project "$w/Journey.xcodeproj" -scheme Journey -destination 'platform=macOS,arch=arm64' -derivedDataPath "$w/Derived" build-for-testing
+      - name: Establish the genuine signed in baseline on the public route
+        run: |
+          w="$RUNNER_TEMP/ordinary-ui"
+          (set +e; bash tooling/macos-release-ui/run-journey.sh > "$w/summary.out" 2>&1; echo $? > "$w/end-status") </dev/null >/dev/null 2>&1 &
+          for i in {1..200};do
+            [[ ! -e "$w/end-status" ]] || { cat "$w/summary.out"; exit 1; }
+            [[ ! -e "$w/account/baseline-ready" ]] || exit 0
+            sleep 2
+          done
+          echo 'No completed signed in baseline'; exit 1
+      - name: Prepare private test delivery for this runner
+        run: python3 tooling/macos-release-ui/preview_bridge.py request "$RUNNER_TEMP/preview" "${GITHUB_RUN_ID}2"
+      - name: Send only the runner delivery commitment
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: WeekGlacier private preview request
+          path: ${{ runner.temp }}/preview/request.json
+          retention-days: 1
+      - name: Exercise the visible restart choice on the installed app
+        timeout-minutes: 11
+        run: |
+          w="$RUNNER_TEMP/ordinary-ui"; touch "$w/account/delivery-request-sent"
+          for i in {1..290};do
+            if [[ -e "$w/end-status" ]];then cat "$w/summary.out"; exit "$(cat "$w/end-status")";fi
+            sleep 2
+          done
+          echo 'Upgrade journey timed out';exit 1
+      - name: Encrypt disposable test evidence for the maintainer
+        if: always()
+        run: |
+          p="$RUNNER_TEMP/ordinary-ui"
+          test ! -x "$p/env/bin/python" || "$p/env/bin/python" tooling/macos-release-ui/seal-evidence.py "$p/account" "$RUNNER_TEMP/evidence.sealed.json"
+      - name: Save encrypted native upgrade evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: WeekGlacier sealed macOS upgrade evidence
+          path: ${{ runner.temp }}/evidence.sealed.json
+          if-no-files-found: warn
+          retention-days: 2
