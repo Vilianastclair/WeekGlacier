@@ -49,6 +49,7 @@ def serve():
         while not stop.is_set():listener.handle_request()
 threading.Thread(target=serve,daemon=True).start()
 
+stage='loopback'
 try:
     evidence('listening')
     deadline=time.monotonic()+300
@@ -61,17 +62,20 @@ try:
         time.sleep(.2)
     require((root/'browser-permitted').exists())
     with sync_playwright() as p:
-        browser=p.chromium.launch(executable_path='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-                                  chromium_sandbox=True,headless=True)
+        stage='browser-launch'
+        browser=p.chromium.launch(chromium_sandbox=True,headless=True)
         ctx=browser.new_context(accept_downloads=False)
         try:
+            stage='authorize-navigation'
             tab=ctx.new_page();tab.goto(state.pop('url'),wait_until='domcontentloaded',timeout=30000)
             require(tab.url.startswith(ORIGIN+'/v1/auth/authorize?'))
+            stage='registration-controls'
             tab.locator('#login a[href="#register"]').click()
             frm=tab.locator('#register form')
             frm.locator('[name=email]').fill(email)
             frm.locator('[name=password]').fill(password)
             frm.locator('[name=confirm_password]').fill(password)
+            stage='registration-submit'
             state['submitted']=True
             frm.locator('button[type=submit]').click()
             # The genuine callback in the installed app completes code redemption.
@@ -90,6 +94,7 @@ try:
         time.sleep(.5)
 except Exception as ex:
     # Playwright exception text may embed the authorization URL. Report only class.
-    print('Disposable first sign in:',type(ex).__name__,flush=True);evidence('failure')
+    detail=next((x for x in ('ERR_CONNECTION_RESET','ERR_CONNECTION_REFUSED','ERR_CERT_AUTHORITY_INVALID','ERR_NAME_NOT_RESOLVED','ERR_TIMED_OUT','ERR_ABORTED','ERR_PROXY_CONNECTION_FAILED','Timeout','TargetClosed') if x in str(ex)),'redacted')
+    print('Disposable first sign in:',stage,type(ex).__name__,detail,flush=True);evidence('failure')
 finally:
     stop.set()

@@ -3,6 +3,7 @@ set -euo pipefail
 w="$RUNNER_TEMP/ordinary-ui"; root="$w/account"; P="$RUNNER_TEMP/preview"; fixture="tooling/macos-release-ui"
 app="$HOME/Applications/WeekGlacierJourney/WeekGlacier.app"
 py="$w/env/bin/python"
+"$py" -m playwright install chromium
 mkdir "$root"
 "$py" "$fixture/account_fixture.py" "$root" > "$w/account-fixture.status" 2>&1 & account=$!
 bridge_started=0
