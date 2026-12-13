@@ -40,6 +40,9 @@ class MobileCalendarPagerState extends State<MobileCalendarPager>
   bool _interactionActive = false;
   DateTime? _gestureDate;
   PlannerView? _gestureView;
+  CalendarGrid? _current;
+  Widget? _adjacent;
+  int _adjacentDirection = 0;
 
   bool get _reduced => MediaQuery.disableAnimationsOf(context);
   bool get _canSwipe => widget.controller.view != PlannerView.week;
@@ -48,6 +51,15 @@ class MobileCalendarPagerState extends State<MobileCalendarPager>
   void initState() {
     super.initState();
     _slide = AnimationController.unbounded(vsync: this);
+  }
+
+  @override
+  void didUpdateWidget(MobileCalendarPager oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The parent rebuilds on controller changes, including a sync mid-swipe.
+    // A local change from dragging to settling does not invalidate either page.
+    _current = null;
+    _adjacent = null;
   }
 
   @override
@@ -197,8 +209,10 @@ class MobileCalendarPagerState extends State<MobileCalendarPager>
       if (_gridWindow != window) {
         _gridWindow = window;
         _grid = GlobalKey<CalendarGridState>();
+        _current = null;
+        _adjacent = null;
       }
-      final current = CalendarGrid(
+      final current = _current ??= CalendarGrid(
         key: _grid,
         controller: controller,
         touchMode: true,
@@ -206,37 +220,42 @@ class MobileCalendarPagerState extends State<MobileCalendarPager>
         onVerticalOffsetChanged: (value) => _verticalOffset = value,
         onInteractionChanged: _onInteractionChanged,
       );
-      final days = controller.visibleDays;
-      final adjacentDays = [
-        for (final day in days)
-          day.add(Duration(days: days.length * _direction)),
-      ];
       // Construct the adjacent subtree once per gesture direction, outside the
       // animation builder. Only its transform changes on animation frames.
-      final adjacent = _direction == 0 || _reduced
-          ? null
-          : ExcludeSemantics(
-              child: IgnorePointer(
-                child: TickerMode(
-                  enabled: false,
-                  child: LiquidGlassScope(
-                    strength: controller.glassStrength,
-                    motion: false,
-                    mobile: true,
-                    cardStyle: controller.cardStyle,
-                    child: RepaintBoundary(
-                      child: CalendarGrid(
-                        key: ValueKey('mobile-adjacent-$_direction'),
-                        controller: controller,
-                        touchMode: true,
-                        visibleDays: adjacentDays,
-                        initialVerticalOffset: _verticalOffset,
-                      ),
-                    ),
+      if (_direction != _adjacentDirection || _reduced) {
+        _adjacentDirection = _direction;
+        _adjacent = null;
+      }
+      if (_direction != 0 && !_reduced && _adjacent == null) {
+        final days = controller.visibleDays;
+        final adjacentDays = [
+          for (final day in days)
+            day.add(Duration(days: days.length * _direction)),
+        ];
+        _adjacent = ExcludeSemantics(
+          child: IgnorePointer(
+            child: TickerMode(
+              enabled: false,
+              child: LiquidGlassScope(
+                strength: controller.glassStrength,
+                motion: false,
+                mobile: true,
+                cardStyle: controller.cardStyle,
+                child: RepaintBoundary(
+                  child: CalendarGrid(
+                    key: ValueKey('mobile-adjacent-$_direction'),
+                    controller: controller,
+                    touchMode: true,
+                    visibleDays: adjacentDays,
+                    initialVerticalOffset: _verticalOffset,
                   ),
                 ),
               ),
-            );
+            ),
+          ),
+        );
+      }
+      final adjacent = _adjacent;
       return Semantics(
         hint: _canSwipe
             ? '左右滑动切换日期。上下滑动浏览时间，双指捏合可查看全天。'

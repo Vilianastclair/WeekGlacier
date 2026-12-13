@@ -275,20 +275,28 @@ class _LiquidGlassScopeState extends State<LiquidGlassScope>
 
   @override
   Widget build(BuildContext context) {
+    final unfocused = !widget.mobile && lifecycle == AppLifecycleState.inactive;
     final motion =
         widget.motion &&
         !MediaQuery.disableAnimationsOf(context) &&
         TickerMode.valuesOf(context).enabled &&
-        (lifecycle == null || lifecycle == AppLifecycleState.resumed);
+        (lifecycle == null ||
+            lifecycle == AppLifecycleState.resumed ||
+            unfocused);
     final program = widget.mobile
         ? LiquidGlass._mobileProgram
         : LiquidGlass._program;
-    clock.active = motion && widget.strength > 0 && program != null;
+    final strength = LiquidGlass.normalizeStrength(widget.strength);
+    clock.configure(
+      active: motion && strength > 0 && program != null,
+      unfocused: unfocused,
+      refreshRate: View.of(context).display.refreshRate,
+    );
     return _LiquidMaterial(
       clock: clock,
       program: program,
       mobile: widget.mobile,
-      strength: LiquidGlass.normalizeStrength(widget.strength),
+      strength: strength,
       motion: motion,
       cardStyle: widget.cardStyle,
       child: widget.child,
@@ -303,94 +311,145 @@ class _LiquidGlassScopeState extends State<LiquidGlassScope>
   }
 }
 
-class _LakeClock extends ChangeNotifier {
+// Keep the full-viewport shader on a separate paint signal. The signals share
+// one phase and one ticker, but a small moving card cannot invalidate its parent.
+class _LakeSignal extends ChangeNotifier {
+  _LakeSignal(this.onActivityChanged);
+  final VoidCallback onActivityChanged;
+
+  bool get listening => hasListeners;
+  void paint() => notifyListeners();
+
+  @override
+  void addListener(VoidCallback listener) {
+    final first = !hasListeners;
+    super.addListener(listener);
+    if (first) onActivityChanged();
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+    if (!hasListeners) onActivityChanged();
+  }
+}
+
+class _LakeClock {
   _LakeClock(Ticker Function(TickerCallback) createTicker) {
     ticker = createTicker(_tick);
   }
   late final Ticker ticker;
+  late final lights = _LakeSignal(_sync);
+  late final backdrop = _LakeSignal(_sync);
   double seconds = 0;
-  // Slow drift does not need a full scene at monitor refresh rate. Sleep
-  // between paints instead of scheduling (and then discarding) vsyncs.
-  static const _ambient = Duration(milliseconds: 50);
   Timer? _wake;
   Duration? _previous;
-  Duration? _nextAmbient;
+  Duration? _nextFrame;
+  bool _fieldDue = true;
   final _interactive = <_LakePointer, double>{};
+  PointerEvent? _claimed;
   bool _active = false;
+  bool _unfocused = false;
+  double _refreshRate = 0;
+  late Duration _period, _lead;
 
-  set active(bool value) {
-    if (_active == value) return;
-    _active = value;
+  void configure({
+    required bool active,
+    required bool unfocused,
+    required double refreshRate,
+  }) {
+    final hz = refreshRate.isFinite && refreshRate >= 24 ? refreshRate : 60.0;
+    if (_active == active && _unfocused == unfocused && _refreshRate == hz) {
+      return;
+    }
+    _active = active;
+    _unfocused = unfocused;
+    _refreshRate = hz;
+    // Use whole display intervals (2/3/4 on 60/90/120 Hz). A fixed 50 ms
+    // cutoff alternated 4 and 5 frames at 90 Hz and missed rounded vsyncs.
+    final interval = Duration.microsecondsPerSecond / hz;
+    _period = Duration(microseconds: (interval * (hz / 30).round()).round());
+    _lead = Duration(microseconds: (interval * .5).round());
+    _nextFrame = null;
+    _fieldDue = true;
+    if (unfocused) _interactive.clear();
     _sync();
   }
 
-  void interact(_LakePointer pointer) {
-    if (!_active || !hasListeners) return;
-    _interactive[pointer] = seconds + .65;
-    _wake?.cancel();
-    _wake = null;
-    _sync();
+  bool interact(PointerEvent event, _LakePointer pointer, bool background) {
+    if (!_active || _unfocused) return false;
+    // Listener dispatch runs from the card up through the backdrop. Claim
+    // the original (untransformed) event once so scrolling over a card cannot
+    // also run the large, full-window ripple on every pointer sample.
+    final original = event.original ?? event;
+    if (identical(_claimed, original)) return false;
+    _claimed = original;
+    if (!background) {
+      _interactive[pointer] = seconds + .65;
+      if (!ticker.isActive) _sync();
+    }
+    return true;
   }
 
   void _sync() {
-    if (_active && hasListeners) {
-      if (_wake == null && !ticker.isActive) ticker.start();
+    _wake?.cancel();
+    _wake = null;
+    if (_active && (lights.listening || backdrop.listening)) {
+      if (!ticker.isActive) ticker.start();
     } else {
-      _wake?.cancel();
-      _wake = null;
-      _previous = _nextAmbient = null;
+      _previous = _nextFrame = null;
+      _fieldDue = true;
       _interactive.clear();
+      _claimed = null;
       ticker.stop();
     }
   }
+
+  // Stay on the original beat despite clock rounding and normal vsync jitter.
+  // Rebase after a missed frame instead of squeezing in catch-up paints.
+  Duration _next(Duration now, Duration? due, Duration period) =>
+      due == null || now - due > _lead ? now + period : due + period;
 
   void _tick(Duration _) {
     final now = SchedulerBinding.instance.currentFrameTimeStamp;
     final elapsed = now - (_previous ?? now);
     _previous = now;
     seconds += (elapsed.inMicroseconds / 1e6).clamp(0.0, .1);
+    _claimed = null;
     _interactive.removeWhere(
       (pointer, until) => until < seconds || !pointer.listening,
     );
-    final due = _nextAmbient ?? now;
-    if (now >= due) {
-      _nextAmbient = now - due >= _ambient ? now + _ambient : due + _ambient;
-      notifyListeners();
+    if (now + _lead >= (_nextFrame ?? now)) {
+      // Derive the expensive field from the same presentation beat. Separate
+      // deadlines can slip out of phase after a late frame and wake the whole
+      // window 45 times/s even when individual layers stay within budget.
+      final fast = lights.listening && !_unfocused;
+      _nextFrame = _next(now, _nextFrame, fast ? _period : _period * 2);
+      if (lights.listening) lights.paint();
+      if (backdrop.listening && (_fieldDue || !fast)) backdrop.paint();
+      _fieldDue = !fast || !_fieldDue;
     } else {
-      // Only invalidate the surfaces under a finger/cursor at full vsync.
       for (final pointer in _interactive.keys) {
         pointer.repaint();
       }
     }
-    if (_interactive.isEmpty && _active && hasListeners) {
-      ticker.stop();
-      // Wake just before the desired vsync; timers themselves never paint.
-      final wait = _nextAmbient! - now - const Duration(milliseconds: 6);
-      _wake = Timer(wait, () {
-        _wake = null;
-        _sync();
-      });
-    }
+    if (_interactive.isNotEmpty) return;
+    ticker.stop();
+    if (!_active || !(lights.listening || backdrop.listening)) return;
+    // Sleep between presentations; request a vsync half a display interval
+    // early. Timers never draw and their jitter never advances the phase.
+    _wake = Timer(_nextFrame! - now - _lead, () {
+      _wake = null;
+      if (!ticker.isActive) ticker.start();
+    });
   }
 
-  @override
-  void addListener(VoidCallback listener) {
-    super.addListener(listener);
-    _sync();
-  }
-
-  @override
-  void removeListener(VoidCallback listener) {
-    super.removeListener(listener);
-    _sync();
-  }
-
-  @override
   void dispose() {
     _wake?.cancel();
+    lights.dispose();
+    backdrop.dispose();
     _interactive.clear();
     ticker.dispose();
-    super.dispose();
   }
 }
 
@@ -474,7 +533,7 @@ class _IridescentGlassState extends State<IridescentGlass> {
 
 class _PrismReflection extends CustomPainter {
   _PrismReflection({required this.clock, required this.heldTime})
-    : super(repaint: clock);
+    : super(repaint: clock?.lights);
 
   final _LakeClock? clock;
   final double heldTime;
@@ -582,103 +641,102 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
     final cardStyle = material?.cardStyle ?? LiquidGlassCardStyle.crystal;
     final vibrantEvent =
         widget._event && cardStyle == LiquidGlassCardStyle.vibrant;
-    final motion = widget.active && (material?.motion ?? false);
-    if (widget.active) {
+    final motion =
+        widget.active &&
+        material != null &&
+        material.motion &&
+        material.strength > 0 &&
+        shader != null &&
+        TickerMode.valuesOf(context).enabled &&
+        ModalRoute.isCurrentOf(context) != false;
+    if (motion) {
       inactiveTime = null;
     } else {
       inactiveTime ??= material?.clock.seconds ?? 0;
       pointer.clear();
     }
-    return LayoutBuilder(
-      builder: (context, size) => Listener(
-        onPointerDown: motion
-            ? (event) {
-                pointer.pressTime = material?.clock.seconds ?? 0;
-                pointer.press = Offset(
-                  event.localPosition.dx / size.maxWidth,
-                  event.localPosition.dy / size.maxHeight,
-                );
-                pointer.target = pointer.press;
-                pointer.targetActive = 1;
-                material?.clock.interact(pointer);
-              }
-            : null,
-        onPointerMove: motion
-            ? (event) {
-                pointer.target = Offset(
-                  (event.localPosition.dx / size.maxWidth).clamp(0, 1),
-                  (event.localPosition.dy / size.maxHeight).clamp(0, 1),
-                );
-                pointer.targetActive = 1;
-                material?.clock.interact(pointer);
-              }
-            : null,
-        onPointerUp: (event) {
-          if (event.kind != ui.PointerDeviceKind.mouse)
-            pointer.targetActive = 0;
-        },
-        onPointerCancel: (_) => pointer.targetActive = 0,
-        child: MouseRegion(
-          onHover: motion
-              ? (event) {
-                  pointer.target = Offset(
-                    (event.localPosition.dx / size.maxWidth).clamp(0, 1),
-                    (event.localPosition.dy / size.maxHeight).clamp(0, 1),
-                  );
-                  pointer.targetActive = 1;
-                  material?.clock.interact(pointer);
-                }
-              : null,
-          onExit: (_) => pointer.targetActive = 0,
-          child: ClipRRect(
-            borderRadius: WeekGlassGeometry.corners,
-            // Calendar/sidebar already establish the shared glass backdrop.
-            // Re-blurring it inside every moving card creates N offscreen
-            // filters and makes a dense timetable much more expensive.
-            child: Stack(
-              fit: StackFit.passthrough,
-              children: [
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: RepaintBoundary(
-                      child: CustomPaint(
-                        painter: _LakePainter(
-                          clock: material?.clock,
-                          active: widget.active,
-                          inactiveTime: inactiveTime,
-                          shader: shader,
-                          dark: dark,
-                          daylightEvent: daylightEvent,
-                          vibrantEvent: vibrantEvent,
-                          elevated: widget.elevated,
-                          colorKey: widget.colorKey,
-                          tint: widget.background
-                              ? Theme.of(context).colorScheme.primary
-                              : daylightEvent
-                              ? LiquidGlass.daylightEventTint(widget.colorKey)
-                              : LiquidGlass.tint(widget.colorKey),
-                          secondaryTint: widget.background
-                              ? Theme.of(context).colorScheme.secondary
-                              : daylightEvent
-                              ? LiquidGlass.daylightSecondaryTint(
-                                  widget.colorKey,
-                                )
-                              : LiquidGlass.darkSecondaryTint(widget.colorKey),
-                          phase: LiquidGlass.phase(widget.colorKey),
-                          strength:
-                              material?.strength ?? LiquidGlass.defaultStrength,
-                          motion: motion,
-                          mobile: material?.mobile ?? false,
-                          pointer: pointer,
-                          background: widget.background,
-                        ),
+    // Resolve the actual laid-out dimensions only when hit. A LayoutBuilder
+    // here used to reconstruct the entire optical subtree on every pinch
+    // frame for every event, even if the finger was on another card.
+    void track(PointerEvent event) {
+      if (!mounted || !motion) return;
+      final box = context.findRenderObject();
+      if (box is! RenderBox || !box.attached || !box.hasSize) return;
+      final size = box.size;
+      if (size.isEmpty || !size.isFinite) return;
+      if (!material.clock.interact(event, pointer, widget.background)) {
+        pointer.targetActive = 0;
+        return;
+      }
+      pointer.target = Offset(
+        (event.localPosition.dx / size.width).clamp(0, 1),
+        (event.localPosition.dy / size.height).clamp(0, 1),
+      );
+      pointer.targetActive = 1;
+      if (event is PointerDownEvent) {
+        pointer.pressTime = material.clock.seconds;
+        pointer.press = pointer.target;
+      }
+    }
+
+    return Listener(
+      onPointerDown: motion ? track : null,
+      onPointerMove: motion ? track : null,
+      onPointerUp: (event) {
+        if (event.kind != ui.PointerDeviceKind.mouse) {
+          pointer.targetActive = 0;
+        }
+      },
+      onPointerCancel: (_) => pointer.targetActive = 0,
+      child: MouseRegion(
+        onHover: motion ? track : null,
+        onExit: (_) => pointer.targetActive = 0,
+        child: ClipRRect(
+          borderRadius: WeekGlassGeometry.corners,
+          // Calendar/sidebar already establish the shared glass backdrop.
+          // Re-blurring it inside every moving card creates N offscreen
+          // filters and makes a dense timetable much more expensive.
+          child: Stack(
+            fit: StackFit.passthrough,
+            children: [
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                      painter: _LakePainter(
+                        clock: material?.clock,
+                        active: widget.active,
+                        inactiveTime: inactiveTime,
+                        shader: shader,
+                        dark: dark,
+                        daylightEvent: daylightEvent,
+                        vibrantEvent: vibrantEvent,
+                        elevated: widget.elevated,
+                        colorKey: widget.colorKey,
+                        tint: widget.background
+                            ? Theme.of(context).colorScheme.primary
+                            : daylightEvent
+                            ? LiquidGlass.daylightEventTint(widget.colorKey)
+                            : LiquidGlass.tint(widget.colorKey),
+                        secondaryTint: widget.background
+                            ? Theme.of(context).colorScheme.secondary
+                            : daylightEvent
+                            ? LiquidGlass.daylightSecondaryTint(widget.colorKey)
+                            : LiquidGlass.darkSecondaryTint(widget.colorKey),
+                        phase: LiquidGlass.phase(widget.colorKey),
+                        strength:
+                            material?.strength ?? LiquidGlass.defaultStrength,
+                        motion: motion,
+                        mobile: material?.mobile ?? false,
+                        pointer: pointer,
+                        background: widget.background,
                       ),
                     ),
                   ),
                 ),
-                widget.child,
-              ],
-            ),
+              ),
+              widget.child,
+            ],
           ),
         ),
       ),
@@ -709,7 +767,7 @@ class _LakePointer extends ChangeNotifier {
   }
 
   void advance(double time, {double idleThreshold = .00001}) {
-    final dt = (time - lastTime).clamp(0.0, .05);
+    final dt = (time - lastTime).clamp(0.0, .1);
     lastTime = time;
     // Below this amplitude the displacement is subpixel even on dense phone
     // screens. Finish the decay so idle surfaces can skip interaction math.
@@ -746,7 +804,11 @@ class _LakePainter extends CustomPainter {
     required this.pointer,
     required this.background,
   }) : super(
-         repaint: active && motion ? Listenable.merge([clock, pointer]) : null,
+         repaint: !motion
+             ? null
+             : background
+             ? clock?.backdrop
+             : Listenable.merge([clock?.lights, pointer]),
        );
   final _LakeClock? clock;
   final bool active;
@@ -774,6 +836,25 @@ class _LakePainter extends CustomPainter {
     // Retain only the brushes for this surface size, not rasterized layers.
     // Clock ticks update the reflection uniforms, not the static gradients.
     final useVibrant = _useVibrant;
+    // Size and pigment uniforms stay fixed for the lifetime of these brushes.
+    // Only time and pointer state need to cross into the shader on each tick.
+    if (strength > 0 && shader != null) {
+      shader!
+        ..setFloat(0, size.width)
+        ..setFloat(1, size.height)
+        ..setFloat(3, strength)
+        ..setFloat(4, dark ? 1.0 : 0.0)
+        ..setFloat(6, phase)
+        ..setFloat(9, tint.r)
+        ..setFloat(10, tint.g)
+        ..setFloat(11, tint.b)
+        ..setFloat(12, background ? 1.0 : 0.0)
+        ..setFloat(18, daylightEvent ? 1.0 : 0.0)
+        ..setFloat(19, secondaryTint.r)
+        ..setFloat(20, secondaryTint.g)
+        ..setFloat(21, secondaryTint.b)
+        ..setFloat(22, _useVibrant ? 1.0 : 0.0);
+    }
     final stops = !useVibrant
         ? null
         : dark
@@ -896,34 +977,16 @@ class _LakePainter extends CustomPainter {
     if (motion) pointer.advance(time, idleThreshold: mobile ? .001 : .00001);
     final effect = shader;
     if (strength > 0 && effect != null) {
-      final values = [
-        size.width,
-        size.height,
-        time,
-        strength,
-        dark ? 1.0 : 0.0,
-        motion ? pointer.active : 0.0,
-        phase,
-        pointer.current.dx,
-        pointer.current.dy,
-        tint.r,
-        tint.g,
-        tint.b,
-        background ? 1.0 : 0.0,
-        pointer.press.dx,
-        pointer.press.dy,
-        motion ? time - pointer.pressTime : 100.0,
-        motion ? pointer.target.dx - pointer.current.dx : 0.0,
-        motion ? pointer.target.dy - pointer.current.dy : 0.0,
-        daylightEvent ? 1.0 : 0.0,
-        secondaryTint.r,
-        secondaryTint.g,
-        secondaryTint.b,
-        _useVibrant ? 1.0 : 0.0,
-      ];
-      for (var i = 0; i < values.length; i++) {
-        effect.setFloat(i, values[i]);
-      }
+      effect
+        ..setFloat(2, time)
+        ..setFloat(5, motion ? pointer.active : 0.0)
+        ..setFloat(7, pointer.current.dx)
+        ..setFloat(8, pointer.current.dy)
+        ..setFloat(13, pointer.press.dx)
+        ..setFloat(14, pointer.press.dy)
+        ..setFloat(15, motion ? time - pointer.pressTime : 100.0)
+        ..setFloat(16, motion ? pointer.target.dx - pointer.current.dx : 0.0)
+        ..setFloat(17, motion ? pointer.target.dy - pointer.current.dy : 0.0);
     }
     if (_reflection case final reflection?) canvas.drawRect(rect, reflection);
     if (_sheen case final sheen?) canvas.drawRect(rect, sheen);

@@ -41,6 +41,20 @@ class CalendarDayLayout {
     _ends = [...intervals]..sort((a, b) => a.end.compareTo(b.end));
   }
 
+  // Pinching changes only the projection from minutes to pixels. Reuse the
+  // interval indexes and lanes, but never reuse pixel coordinates.
+  CalendarDayLayout._rescaled(
+    CalendarDayLayout source,
+    this.scale,
+    this.minimumHeight,
+  ) : day = source.day,
+      startMinute = source.startMinute,
+      endMinute = source.endMinute,
+      events = source.events,
+      lanes = source.lanes,
+      _starts = source._starts,
+      _ends = source._ends;
+
   final DateTime day;
   final List<CalendarEvent> events;
   final Map<String, EventLaneLayout> lanes;
@@ -166,6 +180,7 @@ class CalendarGridState extends State<CalendarGrid>
   double _gridHeight = 0;
   double? _previewTimeZoom;
   ({double zoom, double offset})? _timePinchStart;
+  final _pinchDays = <DateTime, CalendarDayLayout>{};
   double get _timeZoom => _previewTimeZoom ?? widget.controller.mobileTimeZoom;
   bool get _pinching => _timePinchStart != null;
   double get _verticalOffset =>
@@ -236,6 +251,13 @@ class CalendarGridState extends State<CalendarGrid>
   }
 
   @override
+  void didUpdateWidget(CalendarGrid oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A sync or edit can arrive between two pointer samples.
+    _pinchDays.clear();
+  }
+
+  @override
   void dispose() {
     _gridController.removeListener(_syncTimeRail);
     _timeController.removeListener(_syncGrid);
@@ -255,6 +277,7 @@ class CalendarGridState extends State<CalendarGrid>
   }
 
   void _syncTimeRail() {
+    if (_syncingVertical) return;
     _syncVertical(_gridController, _timeController);
     if (_gridController.hasClients) {
       widget.onVerticalOffsetChanged?.call(_gridController.offset);
@@ -263,6 +286,7 @@ class CalendarGridState extends State<CalendarGrid>
   }
 
   void _syncGrid() {
+    if (_syncingVertical) return;
     _syncVertical(_timeController, _gridController);
     if (_timeController.hasClients) {
       widget.onVerticalOffsetChanged?.call(_timeController.offset);
@@ -405,7 +429,7 @@ class CalendarGridState extends State<CalendarGrid>
 
   void _previewTimePinch(double zoom, double offset) {
     final nextHeight = _mobileTimeScale.heightAt(zoom);
-    setState(() => _previewTimeZoom = zoom);
+    if (zoom != _timeZoom) setState(() => _previewTimeZoom = zoom);
     if (nextHeight != _gridHeight) {
       // Apply after the new scroll extents are known, but before paint. The
       // time labels and cards must move together in the same zoom frame.
@@ -424,6 +448,7 @@ class CalendarGridState extends State<CalendarGrid>
     setState(() {
       _timePinchStart = null;
       _previewTimeZoom = null;
+      _pinchDays.clear();
     });
     _reportInteraction();
     if (cancelled || zoom == null) return;
@@ -998,16 +1023,27 @@ class CalendarGridState extends State<CalendarGrid>
       18.0,
       MediaQuery.textScalerOf(context).scale(12.5) * 1.15 + 3,
     );
-    return CalendarDayLayout(
+    final minimumHeight = widget.touchMode && _timeZoom < MobileTimeZoom.normal
+        ? lerpDouble(2, comfortableHeight, _timeZoom)!
+        : comfortableHeight;
+    final snapshot = _pinchDays[day];
+    if (snapshot != null) {
+      return CalendarDayLayout._rescaled(
+        snapshot,
+        _hourHeight / 60,
+        minimumHeight,
+      );
+    }
+    final layout = CalendarDayLayout(
       day: day,
       events: widget.controller.timedEventsInWindow(day),
       startMinute: _startMinute,
       endMinute: _endMinute,
       scale: _hourHeight / 60,
-      minimumHeight: widget.touchMode && _timeZoom < MobileTimeZoom.normal
-          ? lerpDouble(2, comfortableHeight, _timeZoom)!
-          : comfortableHeight,
+      minimumHeight: minimumHeight,
     );
+    if (_pinching) _pinchDays[day] = layout;
+    return layout;
   }
 
   Widget _buildResizePreview({
@@ -1123,9 +1159,7 @@ class CalendarGridState extends State<CalendarGrid>
     final selected =
         _selectedEventId == event.id || _dragPreview?.id == event.id;
 
-    return AnimatedPositioned(
-      duration: Duration.zero,
-      curve: Curves.easeOutCubic,
+    return Positioned(
       key: ValueKey('${preview ? 'preview' : 'event'}-${event.id}'),
       top: top,
       left: left,
@@ -1141,6 +1175,9 @@ class CalendarGridState extends State<CalendarGrid>
               ? .22
               : 1,
           child: _ViewportEvent(
+            contentKey: widget.touchMode && !preview
+                ? (widget, event, original, visibleIndex, date, selected)
+                : null,
             viewport: _viewport,
             bounds: Rect.fromLTWH(
               visibleIndex * _dayWidth + left,
@@ -1846,12 +1883,14 @@ class _CalendarTimeScrollPosition extends ScrollPositionWithSingleContext {
 
 class _ViewportEvent extends StatefulWidget {
   const _ViewportEvent({
+    required this.contentKey,
     required this.viewport,
     required this.bounds,
     required this.forceActive,
     required this.builder,
   });
 
+  final Object? contentKey;
   final ValueListenable<Rect> viewport;
   final Rect bounds;
   final bool forceActive;
@@ -1862,6 +1901,7 @@ class _ViewportEvent extends StatefulWidget {
 }
 
 class _ViewportEventState extends State<_ViewportEvent> {
+  Widget? _card;
   late bool _active;
   bool get _visible =>
       widget.forceActive || widget.bounds.overlaps(widget.viewport.value);
@@ -1880,12 +1920,23 @@ class _ViewportEventState extends State<_ViewportEvent> {
       oldWidget.viewport.removeListener(_viewportChanged);
       widget.viewport.addListener(_viewportChanged);
     }
-    _active = _visible;
+    final active = _visible;
+    if (active != _active ||
+        widget.contentKey == null ||
+        widget.contentKey != oldWidget.contentKey) {
+      _card = null;
+    }
+    _active = active;
   }
 
   void _viewportChanged() {
     final next = _visible;
-    if (next != _active) setState(() => _active = next);
+    if (next != _active) {
+      setState(() {
+        _active = next;
+        _card = null;
+      });
+    }
   }
 
   @override
@@ -1895,7 +1946,7 @@ class _ViewportEventState extends State<_ViewportEvent> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(_active);
+  Widget build(BuildContext context) => _card ??= widget.builder(_active);
 }
 
 class _GridPainter extends CustomPainter {

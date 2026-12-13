@@ -471,13 +471,16 @@ class _SettingsDialogState extends State<_SettingsDialog> {
 
   List<Widget> _dataContent(BuildContext context) => [
     if (_desktop)
-      _SettingsRow(
-        icon: Icons.link,
-        title: 'AI 日程连接',
-        subtitle: '临时授权本机工具读取或修改日程',
-        onTap: () => showDialog<void>(
-          context: context,
-          builder: (_) => CalendarAccessDialog(controller),
+      ListenableBuilder(
+        listenable: controller.calendarAccess,
+        builder: (context, _) => _SettingsRow(
+          icon: Icons.link,
+          title: 'AI 日程连接',
+          subtitle: controller.calendarAccess.summary,
+          onTap: () => showDialog<void>(
+            context: context,
+            builder: (_) => CalendarAccessDialog(controller),
+          ),
         ),
       ),
     for (final (action, text) in [

@@ -16,6 +16,7 @@ import '../course_import/school_adapter.dart';
 import '../course_import/whu_timetable.dart';
 import '../mobile/mobile_time_zoom.dart';
 import 'batch_edit_field.dart';
+import 'calendar_access.dart';
 import 'sidebar_action.dart';
 import '../cloud/cloud_connection.dart';
 export 'batch_edit_field.dart';
@@ -46,6 +47,8 @@ class PlannerController extends ChangeNotifier {
   final EventRepository repository;
   final String timeZoneId;
   final CloudConnection? cloud;
+  CalendarAccess? _calendarAccess;
+  CalendarAccess get calendarAccess => _calendarAccess ??= CalendarAccess(this);
 
   Future<void> waitForPendingWrites() async {
     while (_writing || _savingSleep) {
@@ -1167,6 +1170,7 @@ class PlannerController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _calendarAccess?.dispose();
     cloud?.dispose();
     repository.close();
     super.dispose();

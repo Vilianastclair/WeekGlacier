@@ -6,98 +6,194 @@ import 'dart:math';
 import 'package:uuid/uuid.dart';
 import 'package:weekglass_domain/weekglass_domain.dart';
 
+import 'calendar_mcp.dart';
 import 'planner_controller.dart';
 
-/// Lifetime is bounded by the permission dialog and the absolute deadline.
+/// A local, authenticated listener. Persistence is managed by CalendarAccess.
 class CalendarSession {
-  CalendarSession._(this.controller, this._server, this.writable, this.token) {
-    _server.idleTimeout = const Duration(seconds: 10);
-    _server.listen((r) => unawaited(_serve(r)), onError: (Object _) => close());
-    _timer = Timer(lifetime, close);
-  }
+  CalendarSession._(
+    this.controller,
+    this._server,
+    this.writable,
+    this._token,
+    this.persistent,
+    this._onClosed,
+  ) : uri = Uri.http('127.0.0.1:${_server.port}', '/calendar');
+
   static const lifetime = Duration(minutes: 15);
+  static const _maxBytes = 16384;
   final PlannerController controller;
   final HttpServer _server;
   final bool writable;
-  final String token;
-  late final Timer _timer;
+  final bool persistent;
+  final Uri uri;
+  final void Function(CalendarSession)? _onClosed;
+  Uri get mcpUri => uri.replace(path: '/mcp');
+  String _token;
+  String get token => _token;
+  Timer? _timer;
   final _age = Stopwatch()..start();
   bool _closed = false;
   bool _busy = false;
-  Uri get uri => Uri.parse('http://127.0.0.1:${_server.port}/calendar');
+  late final CalendarMcp _mcp = CalendarMcp(
+    writable: writable,
+    execute: _execute,
+  );
+
+  static String newToken() {
+    final rng = Random.secure();
+    return base64Url.encode(List.generate(32, (_) => rng.nextInt(256)));
+  }
+
   static Future<CalendarSession> start(
     PlannerController controller, {
     required bool writable,
+    bool persistent = false,
+    int port = 0,
+    String? savedToken,
+    Future<void> Function(CalendarSession)? beforeListening,
+    void Function(CalendarSession)? onClosed,
   }) async {
-    final rng = Random.secure();
-    final key = base64Url.encode(List.generate(32, (_) => rng.nextInt(256)));
-    return CalendarSession._(
-      controller,
-      await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
-      writable,
-      key,
-    );
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+    try {
+      final session = CalendarSession._(
+        controller,
+        server,
+        writable,
+        savedToken ?? newToken(),
+        persistent,
+        onClosed,
+      );
+      await beforeListening?.call(session);
+      server.idleTimeout = const Duration(seconds: 10);
+      server.listen(
+        (r) => unawaited(session._serve(r)),
+        onError: (Object _) => session.close(),
+        onDone: session.close,
+      );
+      if (!persistent) session._timer = Timer(lifetime, session.close);
+      return session;
+    } catch (_) {
+      await server.close(force: true);
+      rethrow;
+    }
   }
 
-  void close() {
+  void rotateTo(String value) => _token = value;
+
+  Future<void> close() async {
     if (_closed) return;
     _closed = true;
-    _timer.cancel();
-    unawaited(_server.close(force: true));
+    _timer?.cancel();
+    _onClosed?.call(this);
+    await _server.close(force: true);
+  }
+
+  bool _accepts(String? header) {
+    final wanted = 'Bearer $_token';
+    if (header == null || header.length != wanted.length) return false;
+    var difference = 0;
+    for (var i = 0; i < wanted.length; ++i) {
+      difference |= header.codeUnitAt(i) ^ wanted.codeUnitAt(i);
+    }
+    return difference == 0;
   }
 
   Future<void> _serve(HttpRequest request) async {
     final response = request.response;
-    response.headers.contentType = ContentType.json;
-    response.headers.set('Cache-Control', 'no-store');
-    response.persistentConnection = false;
     try {
-      final headers = request.headers;
-      if (request.method != 'POST' ||
-          request.uri.toString() != '/calendar' ||
-          headers['origin'] != null ||
-          headers['sec-fetch-site'] != null ||
-          headers.value('host') != uri.authority ||
-          headers.value('authorization') != 'Bearer $token') {
-        throw 403;
-      }
-      if (headers.contentType?.mimeType != 'application/json') throw 415;
-      if (request.contentLength > 16384) throw 413;
-      final buffer = <int>[];
-      var size = 0;
-      await for (final chunk in request.timeout(const Duration(seconds: 5))) {
-        size += chunk.length;
-        if (size > 65536) throw 413;
-        if (size > 16384) continue;
-        buffer.addAll(chunk);
-      }
-      if (size > 16384) throw 413;
-      final data = jsonDecode(utf8.decode(buffer));
-      if (data is! Map<String, dynamic>) throw 400;
-      if (_closed || _age.elapsed >= lifetime) throw 403;
-      if (_busy) throw 409;
-      _busy = true;
-      try {
-        response.write(jsonEncode(await _execute(data)));
-      } finally {
-        _busy = false;
-      }
+      response.headers.contentType = ContentType.json;
+      response.headers.set('Cache-Control', 'no-store');
+      response.persistentConnection = false;
+      await _handle(request);
     } catch (e) {
       final code = e is int
           ? e
           : e is StateError
           ? 409
-          : e is ArgumentError || e is FormatException
+          : e is ArgumentError || e is FormatException || e is HttpException
           ? 400
+          : e is TimeoutException
+          ? 408
           : 500;
-      response.statusCode = code;
-      response.write(jsonEncode({'error': code}));
+      try {
+        response.statusCode = code;
+        response.write(jsonEncode({'error': code}));
+      } on Object {
+        // The connection may already have closed during key revocation.
+      }
     } finally {
       try {
         await response.close();
-      } on IOException {
-        /* Peer disconnected during shutdown. */
+      } on Object {
+        // A disconnected caller must not take down the app.
       }
+    }
+  }
+
+  Future<void> _handle(HttpRequest request) async {
+    final response = request.response;
+    final headers = request.headers;
+    final mcp = request.uri.toString() == '/mcp';
+    final authorization = headers.value('authorization');
+    if (_closed ||
+        (!mcp && request.uri.toString() != '/calendar') ||
+        headers['origin'] != null ||
+        headers['sec-fetch-site'] != null ||
+        headers.value('host') != uri.authority ||
+        !_accepts(authorization)) {
+      throw 403;
+    }
+    // Stateless Streamable HTTP: one JSON result per POST, no SSE stream.
+    if (request.method != 'POST') {
+      response.headers.set('Allow', 'POST');
+      throw 405;
+    }
+    if (mcp) {
+      final version = headers.value('mcp-protocol-version');
+      if (version != null && !CalendarMcp.versions.contains(version)) throw 400;
+    }
+    if (headers.contentType?.mimeType != 'application/json') throw 415;
+    if (request.contentLength > _maxBytes) throw 413;
+    final buffer = <int>[];
+    var size = 0;
+    await for (final chunk in request.timeout(const Duration(seconds: 5))) {
+      size += chunk.length;
+      if (size > 4 * _maxBytes) throw 413;
+      if (size > _maxBytes) continue;
+      buffer.addAll(chunk);
+    }
+    if (size > _maxBytes) throw 413;
+    final Object? data;
+    try {
+      data = jsonDecode(utf8.decode(buffer));
+    } on FormatException {
+      if (!mcp) throw 400;
+      response.statusCode = 400;
+      response.write(
+        jsonEncode(CalendarMcp.error(null, -32700, 'Parse error')),
+      );
+      return;
+    }
+    if (data is! Map<String, dynamic>) throw 400;
+    // A client may have started sending the body before a key was rotated.
+    if (_closed ||
+        !_accepts(authorization) ||
+        (!persistent && _age.elapsed >= lifetime)) {
+      throw 403;
+    }
+    if (_busy) throw 409;
+    _busy = true;
+    try {
+      final result = mcp ? await _mcp.handle(data) : await _execute(data);
+      if (result == null) {
+        response.statusCode = HttpStatus.accepted;
+        response.contentLength = 0;
+      } else {
+        response.write(jsonEncode(result));
+      }
+    } finally {
+      _busy = false;
     }
   }
 
@@ -125,6 +221,7 @@ class CalendarSession {
   Future<Object> _execute(Map<String, dynamic> data) async {
     final op = data['op'];
     if (op == 'list') {
+      if (data.keys.any((k) => !{'op', 'start', 'end'}.contains(k))) throw 400;
       final start = _date(data['start']), end = _date(data['end']);
       if (!end.isAfter(start) ||
           end.difference(start) > const Duration(days: 32)) {

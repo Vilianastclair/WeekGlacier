@@ -13,6 +13,7 @@ import 'package:weekglass/main.dart';
 import 'package:weekglass_domain/weekglass_domain.dart';
 
 import 'mobile_planner_test.dart' show mobileApp;
+import 'mobile_time_zoom_test.dart' show VerticalPinch;
 import 'whu_import_test.dart' show MemoryImportRepo;
 
 class _CountingController extends PlannerController {
@@ -364,6 +365,114 @@ void main() {
     expect(find.byKey(const ValueKey('creation-live')), findsNothing);
     expect(tester.takeException(), isNull);
     await select.removePointer();
+  });
+
+  testWidgets(
+    'pinch reuses 126-event indexes and text until content or the text tier changes',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final controller = _CountingController();
+      await controller.initialize();
+      controller.setView(PlannerView.week);
+      controller.setAnchorDate(DateTime(2026, 11, 2));
+      await controller.saveEvents([
+        for (int day = 2; day <= 8; day++)
+          for (int i = 0; i < 18; i++)
+            _event('course-$day-$i', day, 480 + i * 45, 40),
+      ]);
+      await tester.pumpWidget(mobileApp(controller));
+      await tester.pumpAndSettle();
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        controller.dispose();
+      });
+      final grid = tester.getRect(find.byType(CalendarGrid));
+      final pinch = await VerticalPinch.start(tester, grid.center, 80);
+      await pinch.span(94);
+      await tester.pump();
+      final card = find.byKey(const ValueKey('event-course-3-5'));
+      final body = find.descendant(
+        of: card,
+        matching: find.byType(GlassEventCard),
+      );
+      final title = find.byKey(const ValueKey('card-title-course-3-5'));
+      final originalBody = tester.widget<GlassEventCard>(body);
+      final originalText = tester.widget<Text>(title);
+      expect(originalText.style!.fontSize, 12.5);
+      double previous = tester.getSize(card).height;
+      controller.windowReads = 0;
+      for (final span in [96.0, 98.0, 100.0, 102.0]) {
+        await pinch.span(span);
+        await tester.pump();
+        expect(tester.getSize(card).height, greaterThan(previous));
+        previous = tester.getSize(card).height;
+        expect(tester.widget<GlassEventCard>(body), same(originalBody));
+        expect(tester.widget<Text>(title), same(originalText));
+        expect(controller.windowReads, 0);
+      }
+      await pinch.span(152);
+      await tester.pump();
+      expect(tester.widget<Text>(title).style!.fontSize, 14);
+      expect(controller.windowReads, 0);
+
+      await controller.repository.saveBatch([
+        _event('remote-pinch', 3, 705, 40),
+      ]);
+      await controller.reloadAfterSync();
+      await tester.pump();
+      expect(controller.windowReads, 7);
+      expect(find.byKey(const ValueKey('event-remote-pinch')), findsOneWidget);
+      expect(tester.getSize(card).width, lessThan(40));
+      controller.windowReads = 0;
+      await pinch.span(158);
+      await tester.pump();
+      expect(controller.windowReads, 0);
+      await pinch.finish();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('paging creates only the new period and reuses it on release', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = _CountingController();
+    await controller.initialize();
+    controller.setView(PlannerView.threeDays);
+    controller.setAnchorDate(DateTime(2026, 11, 2));
+    await controller.saveEvents([
+      _event('here', 2, 480, 60),
+      _event('next', 5, 480, 60),
+    ]);
+    await tester.pumpWidget(mobileApp(controller));
+    await tester.pumpAndSettle();
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+    });
+    final grid = tester.getRect(find.byType(CalendarGrid));
+    final gesture = await tester.startGesture(grid.center);
+    controller.windowReads = 0;
+    await gesture.moveBy(const Offset(-135, 0));
+    await tester.pump();
+    expect(controller.windowReads, 3);
+    expect(find.byKey(const ValueKey('event-next')), findsOneWidget);
+    controller.windowReads = 0;
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(controller.windowReads, 0);
+    await tester.pumpAndSettle();
+    expect(controller.anchorDate, DateTime(2026, 11, 5));
+    expect(find.byKey(const ValueKey('event-here')), findsNothing);
+    expect(find.byKey(const ValueKey('event-next')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(

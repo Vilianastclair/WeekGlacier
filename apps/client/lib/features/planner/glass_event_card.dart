@@ -60,10 +60,30 @@ class _GlassEventCardState extends State<GlassEventCard> {
         '${_time(widget.event.startLocal)} – ${_time(widget.event.endLocal)}';
     final active = _hovered || widget.selected || widget.preview;
     final notes = widget.event.notes?.trim() ?? '';
+    final scaler = MediaQuery.textScalerOf(context);
+    final baseStyle = DefaultTextStyle.of(context).style;
+    final direction = Directionality.of(context);
+    // Keep the same touch targets and shaped text while a pinch only changes
+    // height. A new event, theme, text scale or direction gets a new closure.
+    _CardTextPlan? retainedPlan;
+    Widget? retainedCard;
     return LayoutBuilder(
       builder: (context, bounds) {
-        final text = _CardTextPlan(context, bounds, title, time, palette, ink);
-        return Listener(
+        if (widget.touchMode && retainedPlan?.fits(bounds) == true) {
+          return retainedCard!;
+        }
+        final text = _CardTextPlan(
+          bounds,
+          title,
+          time,
+          palette,
+          ink,
+          scaler,
+          baseStyle,
+          direction,
+        );
+        retainedPlan = text;
+        return retainedCard = Listener(
           onPointerCancel: (_) => widget.onCancel(),
           child: Semantics(
             container: true,
@@ -185,22 +205,20 @@ class _GlassEventCardState extends State<GlassEventCard> {
                         active: widget.materialActive,
                         elevated: active,
                         colorKey: widget.event.color.key,
-                        child: LayoutBuilder(
-                          builder: (context, size) => _content(
-                            size,
-                            title: title,
-                            time:
-                                widget.touchMode &&
-                                    Theme.of(context).platform ==
-                                        TargetPlatform.iOS &&
-                                    !text.fullTimeFits
-                                ? _time(widget.event.startLocal)
-                                : time,
-                            notes: notes,
-                            palette: palette,
-                            ink: ink,
-                            text: text,
-                          ),
+                        child: _content(
+                          bounds,
+                          title: title,
+                          time:
+                              widget.touchMode &&
+                                  Theme.of(context).platform ==
+                                      TargetPlatform.iOS &&
+                                  !text.fullTimeFits
+                              ? _time(widget.event.startLocal)
+                              : time,
+                          notes: notes,
+                          palette: palette,
+                          ink: ink,
+                          text: text,
                         ),
                       ),
                     ),
@@ -273,10 +291,7 @@ class _GlassEventCardState extends State<GlassEventCard> {
                           overflow: TextOverflow.ellipsis,
                           style: text.timeStyle,
                         ),
-                        if (size.maxHeight >=
-                                120 *
-                                    MediaQuery.textScalerOf(context).scale(1) &&
-                            notes.isNotEmpty) ...[
+                        if (text.showNotes && notes.isNotEmpty) ...[
                           const SizedBox(height: 10),
                           Text(
                             notes.replaceAll('\n', ' '),
@@ -356,21 +371,42 @@ class _GlassEventCardState extends State<GlassEventCard> {
 class _CardTextPlan {
   static const inlineGap = 6.0;
 
+  final double _width;
+  double _minHeight = 0;
+  double _maxHeight = double.infinity;
+
+  bool fits(BoxConstraints size) =>
+      _width == size.maxWidth &&
+      size.maxHeight >= _minHeight &&
+      size.maxHeight < _maxHeight;
+
   _CardTextPlan(
-    BuildContext context,
     BoxConstraints size,
     String title,
     String time,
     WeekGlassPalette palette,
     Color ink,
-  ) {
-    final scaler = MediaQuery.textScalerOf(context);
+    TextScaler scaler,
+    TextStyle baseStyle,
+    TextDirection direction,
+  ) : _width = size.maxWidth {
+    // Track the exact height interval that produces this text layout.
+    bool atLeast(double threshold) {
+      if (size.maxHeight >= threshold) {
+        if (threshold > _minHeight) _minHeight = threshold;
+        return true;
+      }
+      if (threshold < _maxHeight) _maxHeight = threshold;
+      return false;
+    }
+
+    showNotes = atLeast(120 * scaler.scale(1));
     inset = size.maxWidth < 92 ? 8 : 12;
     final available = (size.maxWidth - inset * 2).clamp(0.0, double.infinity);
     titleStyle = TextStyle(
       fontFamily: 'WeekGlassSans',
       color: palette.text,
-      fontSize: size.maxHeight >= 64 ? 14 : 12.5,
+      fontSize: atLeast(64) ? 14 : 12.5,
       fontWeight: FontWeight.w500,
       fontVariations: const [FontVariation('wght', 480)],
       height: 1.15,
@@ -385,11 +421,8 @@ class _CardTextPlan {
     );
     ({Size size, bool exceedsOneLine}) measure(String value, TextStyle style) {
       final painter = TextPainter(
-        text: TextSpan(
-          text: value,
-          style: DefaultTextStyle.of(context).style.merge(style),
-        ),
-        textDirection: Directionality.of(context),
+        text: TextSpan(text: value, style: baseStyle.merge(style)),
+        textDirection: direction,
         textScaler: scaler,
         maxLines: 1,
       )..layout();
@@ -404,8 +437,8 @@ class _CardTextPlan {
     // Measure a fixed sample so titles with different glyphs have the same
     // visibility thresholds at a given card size and text scale.
     final sample = measure('日程信息', titleStyle).size;
-    if (size.maxHeight < 24 ||
-        size.maxHeight < sample.height + 8 ||
+    if (!atLeast(24) ||
+        !atLeast(sample.height + 8) ||
         available < sample.width / 2) {
       compact = true;
       showTitle = false;
@@ -416,7 +449,7 @@ class _CardTextPlan {
     final titleLine = measure(title, titleStyle);
     final timeSize = measure(time, timeStyle).size;
     fullTimeFits = timeSize.width <= available;
-    compact = size.maxHeight < sample.height + timeSize.height + 11;
+    compact = !atLeast(sample.height + timeSize.height + 11);
 
     var titleSpace = available;
     var inlineTime =
@@ -450,6 +483,6 @@ class _CardTextPlan {
   }
   bool fullTimeFits = false;
   late final double inset;
-  late final bool compact, showTitle, showTime, overflow;
+  late final bool compact, showTitle, showTime, showNotes, overflow;
   late final TextStyle titleStyle, timeStyle;
 }

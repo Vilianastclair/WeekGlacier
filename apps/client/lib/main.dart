@@ -15,6 +15,7 @@ import 'app/app_identity.dart';
 import 'app/app_services.dart';
 import 'app/event_reminders.dart';
 import 'app/windows_data_migration.dart';
+import 'app/windows_glass_visibility.dart';
 import 'app/windows_vortex.dart';
 import 'app/windows_window_motion.dart';
 import 'features/planner/planner_controller.dart';
@@ -80,17 +81,25 @@ Future<void> runWeekGlass(
     cloud: services.cloud,
   );
   await controller.initialize();
+  final calendar = createServices == null && (Platform.isWindows || Platform.isMacOS)
+      ? controller.calendarAccess
+      : null;
+  if (calendar != null) unawaited(calendar.restore());
   unawaited(AppIconSync.instance.applySkin(controller.skin));
   final cloud = services.cloud;
   cloud?.refreshPlanner = controller.reloadAfterSync;
   cloud?.refreshSleepSchedule = controller.reloadSleepSchedule;
   updater.beforeInstall = () async {
+    await calendar?.suspend();
     await controller.waitForPendingWrites();
     await cloud?.quiesce();
     await controller.waitForPendingWrites();
     await services.eventRepository.close();
   };
-  updater.afterInstallFailure = cloud?.resume;
+  updater.afterInstallFailure = () async {
+    await calendar?.resume();
+    await cloud?.resume();
+  };
   updater.beforeAndroidInstall = controller.waitForPendingWrites;
   if (Platform.isWindows || Platform.isMacOS) {
     await DesktopReminders(
@@ -139,16 +148,21 @@ class WeekGlassApp extends StatelessWidget {
           locale: const Locale('zh', 'CN'),
           supportedLocales: const [Locale('zh', 'CN')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
-            child: LiquidGlassScope(
+          builder: (context, child) {
+            Widget glass(bool visible) => LiquidGlassScope(
               strength: controller.glassStrength,
-              motion: controller.glassMotion,
+              motion: visible && controller.glassMotion,
               mobile: mobile,
               cardStyle: controller.cardStyle,
               child: child!,
-            ),
-          ),
+            );
+            return MediaQuery(
+              data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+              child: Platform.isWindows
+                  ? WindowsGlassVisibility(builder: glass)
+                  : glass(true),
+            );
+          },
           theme: WeekGlassTheme.light(skin: controller.skin),
           darkTheme: WeekGlassTheme.dark(skin: controller.skin),
           themeAnimationDuration:
