@@ -28,22 +28,36 @@ final class JourneyTests: XCTestCase {
     }
     private func requireRect(_ term:String, _ seconds:TimeInterval=10) throws -> CGRect {
         guard let box=try visible(term,seconds:seconds) else {
+            print("WG_DIAG missing_control_index=\(knownControlIndex(term))")
             throw NSError(domain:"InstalledUI",code:1,userInfo:[NSLocalizedDescriptionKey:"Missing visible control: "+term])
         }; return box
     }
+    private func knownControlIndex(_ label:String) -> Int {
+        let labels=["新建日程","留空","保存日程","设置","外观与布局","皮肤与外观","浅色","保存外观","云服务","在浏览器中登录","完成","通知与更新","检查更新","周五"]
+        return labels.firstIndex(of:label) ?? -1
+    }
     private func tap(_ text:String) throws {
+        let button=app.buttons.matching(NSPredicate(format:"label == %@ OR identifier == %@", text, text)).firstMatch
+        if button.exists && button.isHittable {button.click();return}
+        print("WG_DIAG looking_for_control_index=\(knownControlIndex(text))")
         let box=try requireRect(text)
         window.coordinate(withNormalizedOffset:CGVector(dx:box.midX,dy:1-box.midY)).click()
     }
+    private func rail(_ label:String, _ fallback:CGFloat) throws {
+        let button=app.buttons.matching(NSPredicate(format:"label == %@ OR identifier == %@", label, label)).firstMatch
+        if button.waitForExistence(timeout:4) && button.isHittable {button.click();return}
+        print("WG_DIAG rail_position_fallback=\(knownControlIndex(label))")
+        point(0.033,fallback)
+    }
     private func point(_ x:CGFloat,_ y:CGFloat) { window.coordinate(withNormalizedOffset:CGVector(dx:x,dy:y)).click() }
     private func prepareUserData() throws {
-        point(0.033,0.162)
+        try rail("新建日程",0.162)
         try tap("留空")
         app.typeText("Orchid61")
         try tap("保存日程")
         _ = try requireRect("周五")
-        point(0.033,0.945)
-        try tap("日历与外观");try tap("皮肤与外观")
+        try rail("设置",0.945)
+        try tap("外观与布局");try tap("皮肤与外观")
         try tap("浅色");try tap("保存外观")
         _ = try requireRect("浅色")
         app.typeKey(.escape,modifierFlags:[]); Thread.sleep(forTimeInterval:0.4)
@@ -69,7 +83,7 @@ final class JourneyTests: XCTestCase {
         continueAfterFailure=false
         app.activate(); XCTAssertTrue(window.waitForExistence(timeout:30))
         do {try prepareUserData()} catch {try capturePublic("synthetic-planner");throw error}
-        point(0.033,0.889)
+        try rail("云服务",0.889)
         try tap("在浏览器中登录")
         let until=Date().addingTimeInterval(35)
         var browser: NSRunningApplication?
@@ -101,7 +115,7 @@ final class JourneyTests: XCTestCase {
         guard let current=NSRunningApplication.runningApplications(withBundleIdentifier:"com.viliana.weekglacier").first,
               current.bundleURL?.lastPathComponent=="WeekGlacier.app" else {throw NSError(domain:"ExpectedRunningPlanner",code:1)}
         app.activate();XCTAssertTrue(window.waitForExistence(timeout:15))
-        if openCloud {_ = try requireRect("周五");point(0.033,0.889)}
+        if openCloud {_ = try requireRect("周五");try rail("云服务",0.889)}
         _ = try requireRect("云服务",15)
         let limit=Date().addingTimeInterval(40)
         repeat {
@@ -153,8 +167,8 @@ final class JourneyTests: XCTestCase {
         _ = try requireRect("周五")
         XCTAssertEqual(current(),old)
         print("WG_DIAG postponed_in_original_planner")
-        point(0.033,0.945)
-        try tap("软件与通知");try tap("检查更新")
+        try rail("设置",0.945)
+        try tap("通知与更新");try tap("检查更新")
         guard restart.waitForExistence(timeout:20),isReady() else {
             print("WG_DIAG manual_restart_absent");XCTFail("Prepared update did not reopen in settings");return
         }
