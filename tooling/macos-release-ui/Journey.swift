@@ -176,25 +176,27 @@ final class JourneyTests: XCTestCase {
         print("WG_DIAG confirmed_restart")
         // The production updater intentionally waits until this settings route closes.
         // No settings value was edited in this test. Do not manipulate the installed app.
-        let deadline=Date().addingTimeInterval(25)
+        let deadline=Date().addingTimeInterval(30)
         var leftSettings=false
         while Date()<deadline {
             guard current()==old else {leftSettings=true;break}
-            if try visible("通知与更新",seconds:1) != nil {
-                try tap("取消")
-                print("WG_DIAG left_notification_settings")
-                continue
-            }
-            if try visible("本机设置",seconds:1) != nil {
-                let close=app.buttons.matching(NSPredicate(format:"label == %@ OR identifier == %@", "关闭设置", "关闭设置")).firstMatch
-                if close.exists && close.isHittable {close.click()} else {app.typeKey(.escape,modifierFlags:[])}
-                print("WG_DIAG closed_settings_home")
-                continue
-            }
-            if try visible("周五",seconds:1) != nil {
+            let close=app.buttons.matching(NSPredicate(format:"label == %@ OR identifier == %@", "关闭设置", "关闭设置")).firstMatch
+            let back=app.buttons.matching(NSPredicate(format:"label == %@ OR identifier == %@", "返回设置", "返回设置")).firstMatch
+            if close.exists && close.isHittable {
+                close.click()
+            } else if try visible("本机设置",seconds:0.5) != nil {
+                app.typeKey(.escape,modifierFlags:[])
+            } else if back.exists && back.isHittable {
+                back.click()
+            } else if try visible("取消",seconds:0.6) != nil {
+                app.typeKey(.escape,modifierFlags:[])
+            } else if try visible("周五",seconds:1) != nil,
+                      try visible("本机设置",seconds:0.5) == nil,
+                      try visible("取消",seconds:0.5) == nil {
                 print("WG_DIAG returned_to_planner")
                 leftSettings=true;break
             }
+            Thread.sleep(forTimeInterval:0.45)
         }
         XCTAssertTrue(leftSettings,"Expected the settings modal to close before Sparkle saves and relaunches")
     }
