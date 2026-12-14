@@ -52,7 +52,7 @@ elif [[ "$mode" == receive ]]; then
   dest="$stage/signed-$key"; mkdir -p "$dest"
   branch="handoff/mac-$GITHUB_RUN_ID-$key"
   SECONDS=0
-  until gh api -H 'Accept: application/vnd.github.raw+json' \
+  until gh api -H 'Accept: application/vnd.github.raw' \
     "repos/$GITHUB_REPOSITORY/contents/envelope.p7m?ref=$branch" \
     > "$dest/reply.der" 2>"$dest/wait.log"; do
     if (( SECONDS >= 1800 ));then cat "$dest/wait.log" >&2;echo "Waiting for $key timed out." >&2;exit 1;fi
