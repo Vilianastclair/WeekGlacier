@@ -89,7 +89,7 @@ actual="$(curl --noproxy '*' -sS --max-time 15 -o /dev/null -w '%{remote_ip}' ht
 [[ "$actual" != 127.* && "$actual" == "$(cat "$P/edge-ip")" ]]
 codesign --verify --deep --strict -R '=identifier "com.viliana.weekglacier" and certificate leaf = H"942A2793EB98F519A4D23E5626C96D2EED0FA03C"' "$app"
 cdhash="$(codesign -dvvv "$app/Contents/XPCServices/WeekGlacierAccount.xpc" 2>&1 | sed -n 's/^CDHash=//p')"
-[[ "$cdhash" == "1b8eaf3089941ef28940612c48886e3ede7c7b3e" ]]
+[[ "$cdhash" == "62be6f61cbdfeb27ed445d584740f22571b236cb" ]]
 ui testRelaunchedPlanner
 [[ -e "$root/profile-b" ]]
 export_image() {

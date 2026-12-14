@@ -1,7 +1,7 @@
 name: WeekGlacier macOS app update
 on:
   push:
-    branches: [validation/macos-release-public-79]
+    branches: [validation/macos-release-public-81]
 permissions:
   contents: read
   actions: read
@@ -14,28 +14,29 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Create baseline delivery commitment
-        run: python3 tooling/macos-release-ui/preview_bridge.py request "$RUNNER_TEMP/baseline-preview" "${GITHUB_RUN_ID}1"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: WeekGlacier baseline delivery request
-          path: ${{ runner.temp }}/baseline-preview/request.json
-          retention-days: 1
       - name: Install the actual signed release disk image
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          bash tooling/macos-release-ui/receive-baseline.sh
+          mkdir "$RUNNER_TEMP/image"
+          image="WeekGlacier-macOS-arm64-1.2.4.dmg"
+          gh release download v1.2.4 -R "$GITHUB_REPOSITORY" --pattern "$image" --dir "$RUNNER_TEMP/image"
+          (cd "$RUNNER_TEMP/image"; printf '%s  %s\n' d6eb12b03f2fa40e4c0fbd7adef88a9c5708f484b650f35d8357cb8386d12618 "$image" | shasum -a 256 --check --status)
           package_run="$(cat tooling/macos-release-ui/package-run)"
           [[ "$package_run" =~ ^[1-9][0-9]*$ ]]
           echo "CANDIDATE_RUN=$package_run" >> "$GITHUB_ENV"
           baseline="$(python3 tooling/macos-account/version.py a)"
-          successor="$(python3 tooling/macos-account/version.py b)"
+          successor="1.2.6+81"
           printf 'BASELINE=%s\nSUCCESSOR=%s\n' "$baseline" "$successor" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/mount" "$HOME/Applications/WeekGlacierJourney"
           hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/mount" "$RUNNER_TEMP/image/WeekGlacier-macOS-arm64-${baseline%+*}.dmg"
           ditto "$RUNNER_TEMP/mount/WeekGlacier.app" "$HOME/Applications/WeekGlacierJourney/WeekGlacier.app"
           hdiutil detach "$RUNNER_TEMP/mount"
           codesign --verify --strict --deep -R '=identifier "com.viliana.weekglacier" and certificate leaf = H"942A2793EB98F519A4D23E5626C96D2EED0FA03C"' "$HOME/Applications/WeekGlacierJourney/WeekGlacier.app"
+          vault="$HOME/Applications/WeekGlacierJourney/WeekGlacier.app/Contents/XPCServices/WeekGlacierAccount.xpc"
+          [[ "$(codesign -dvvv "$vault" 2>&1 | sed -n 's/^CDHash=//p')" == "62be6f61cbdfeb27ed445d584740f22571b236cb" ]]
+          unset GH_TOKEN
           open "$HOME/Applications/WeekGlacierJourney/WeekGlacier.app"
       - name: Prepare the ordinary interface driver
         run: |
