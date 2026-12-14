@@ -6,27 +6,30 @@ root="$(cd "$(dirname "$0")/../.." && pwd -P)"
 dir="${RUNNER_TEMP:?}/weekglacier-signing"; mkdir -p "$dir/frozen"
 config="$root/tooling/macos-account/frozen-components.json"
 read_field(){ /usr/bin/plutil -extract "$arch.$1" raw -o - "$config"; }
-tag="$(read_field tag)"; repo="$(read_field repo)"
-[[ "$repo" == Vilianastclair/WeekGlacier-macOS-validation && "${GITHUB_REPOSITORY:?}" == "$repo" ]]
-name="xpc-$arch.tar.gz"
-gh release download "$tag" -R "$repo" --pattern "$name" --dir "$dir/frozen"
-python3 - "$config" "$arch" "$dir" <<'PY'
-import hashlib,json,pathlib,sys,tarfile
-f,arch,location=sys.argv[1:];dest=pathlib.Path(location);data=json.load(open(f))[arch];archive=dest/'frozen'/('xpc-'+arch+'.tar.gz')
-if 'sha256:'+hashlib.sha256(archive.read_bytes()).hexdigest()!=data['signed_files'][archive.name]:raise SystemExit('Frozen credential service checksum did not match the signed component inventory')
-base='WeekGlacierAccount.xpc/Contents/'
-files={base+'Info.plist',base+'MacOS/WeekGlacierAccount',base+'_CodeSignature/CodeResources'}
-parents={str(p) for name in files for p in pathlib.PurePosixPath(name).parents}-{'.'}
-with tarfile.open(archive,'r:gz') as t:
-    members=t.getmembers()
-    if ({m.name for m in members if m.isfile()}!=files or any(not (m.isfile() and m.name in files or m.isdir() and m.name in parents) for m in members) or len({m.name for m in members})!=len(members)):raise SystemExit('Unexpected frozen service bundle structure')
-    for m in members:
-        if m.isfile():
-            p=dest/m.name;p.parent.mkdir(exist_ok=True,parents=True)
-            with p.open('xb') as out:out.write(t.extractfile(m).read())
-            p.chmod(0o755 if m.name.endswith('/MacOS/WeekGlacierAccount') else 0o644)
-PY
-vault="$dir/WeekGlacierAccount.xpc"
-codesign --verify --strict --deep -R "=identifier \"$(read_field identifier)\" and certificate leaf = H\"$(read_field signer)\"" "$vault"
-record="$(codesign -dvvv "$vault" 2>&1 | sed -n 's/^CDHash=//p')"
-[[ "$record" == "$(read_field cdhashes.0)" ]]
+# The helper already ships inside the public DMG. Pin its signed DMG, then
+# verify application, bundle identifier, leaf and exact helper code directory.
+[[ "${GITHUB_REPOSITORY:?}" == Vilianastclair/WeekGlacier && "$GITHUB_REF_NAME" == ci/macos-validation ]]
+case "$arch" in
+  arm64) digest=d6eb12b03f2fa40e4c0fbd7adef88a9c5708f484b650f35d8357cb8386d12618; cpu=arm64 ;;
+  x64) digest=573d0c05b7335dcecde2a619c654b821b39e1afbf29b9911456519e48b32d7d5; cpu=x86_64 ;;
+esac
+name="WeekGlacier-macOS-$arch-1.2.4.dmg"
+gh release download v1.2.4 -R "$GITHUB_REPOSITORY" --pattern "$name" --dir "$dir/frozen"
+cd "$dir/frozen"
+printf '%s  %s\n' "$digest" "$name" | shasum -a 256 --check --status
+mkdir mount
+hdiutil attach -readonly -nobrowse -mountpoint "$PWD/mount" "$name"
+trap 'hdiutil detach "$PWD/mount"' EXIT
+app="$PWD/mount/WeekGlacier.app"
+codesign --verify --strict --deep -R "=identifier \"com.viliana.weekglacier\" and certificate leaf = H\"$(read_field signer)\"" "$app"
+[[ "$(plutil -extract CFBundleVersion raw -o - "$app/Contents/Info.plist")" == 79 ]]
+[[ "$(lipo -archs "$app/Contents/MacOS/WeekGlacier")" == "$cpu" ]]
+verify_vault(){
+  codesign --verify --strict --deep -R "=identifier \"$(read_field identifier)\" and certificate leaf = H\"$(read_field signer)\"" "$1"
+  [[ "$(codesign -dvvv "$1" 2>&1 | sed -n 's/^CDHash=//p')" == "$(read_field cdhashes.0)" ]]
+  [[ "$(lipo -archs "$1/Contents/MacOS/WeekGlacierAccount")" == "$cpu" ]]
+}
+source="$app/Contents/XPCServices/WeekGlacierAccount.xpc"
+verify_vault "$source"
+ditto "$source" "$dir/WeekGlacierAccount.xpc"
+verify_vault "$dir/WeekGlacierAccount.xpc"

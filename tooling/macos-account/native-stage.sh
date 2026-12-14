@@ -42,13 +42,25 @@ if [[ "$mode" == seal ]]; then
   cp "$app/Contents/_CodeSignature/CodeResources" "$req/CodeResources"
   codesign --display --entitlements - --xml "$app" > "$req/Entitlements.plist"
   csreq -r "=$rule" -b "$req/Requirement.bin"
+  # Request archive contains only the public half of this one-job transport key.
+  umask 077
+  openssl req -new -newkey rsa:3072 -nodes -x509 -days 1 \
+    -subj "/CN=WeekGlacier-$GITHUB_RUN_ID-$key" \
+    -keyout "$stage/$key.transfer.key" -out "$req/Recipient.pem"
 elif [[ "$mode" == receive ]]; then
+  [[ "$GITHUB_REPOSITORY" == Vilianastclair/WeekGlacier && "$GITHUB_REF_NAME" == ci/macos-validation ]]
   dest="$stage/signed-$key"; mkdir -p "$dest"
+  branch="handoff/mac-$GITHUB_RUN_ID-$key"
   SECONDS=0
-  until gh release download "native-signed-$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" --pattern "$key.macho" --dir "$dest" 2>"$dest/wait.log"; do
+  until gh api -H 'Accept: application/vnd.github.raw+json' \
+    "repos/$GITHUB_REPOSITORY/contents/envelope.p7m?ref=$branch" \
+    > "$dest/reply.der" 2>"$dest/wait.log"; do
     if (( SECONDS >= 1800 ));then cat "$dest/wait.log" >&2;echo "Waiting for $key timed out." >&2;exit 1;fi
     sleep 12
   done
+  openssl smime -decrypt -binary -inform DER -recip "$req/Recipient.pem" \
+    -inkey "$stage/$key.transfer.key" -in "$dest/reply.der" -out "$dest/$key.macho"
+  rm -f "$stage/$key.transfer.key"
   cat "$dest/$key.macho" > "$binary"
   codesign --verify --strict --deep "$app"; codesign --verify -R "=$rule" "$app"
   codesign --display -r- "$app"

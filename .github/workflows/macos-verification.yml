@@ -13,6 +13,7 @@ concurrency:
 
 jobs:
   verify:
+    if: github.repository == 'Vilianastclair/WeekGlacier' && github.event.repository.private == false
     name: macOS ${{ matrix.arch }}
     runs-on: macos-15
     timeout-minutes: 100
