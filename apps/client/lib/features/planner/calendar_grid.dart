@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -9,6 +10,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:weekglass_design_system/weekglass_design_system.dart';
 import 'package:weekglass_domain/weekglass_domain.dart';
 
+import '../../app/windows_glass_visibility.dart';
 import '../mobile/mobile_time_zoom.dart';
 import 'event_editor_dialog.dart';
 import 'event_details_dialog.dart';
@@ -142,10 +144,12 @@ class CalendarGrid extends StatefulWidget {
     this.initialVerticalOffset = 0,
     this.onVerticalOffsetChanged,
     this.onInteractionChanged,
+    this.now = DateTime.now,
   });
 
   final PlannerController controller;
   final bool touchMode;
+  final DateTime Function() now;
 
   /// Only the phone pager supplies an inert adjacent date window.
   final List<DateTime>? visibleDays;
@@ -158,7 +162,53 @@ class CalendarGrid extends StatefulWidget {
 }
 
 class CalendarGridState extends State<CalendarGrid>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  late final ValueNotifier<DateTime> _wallTime;
+  Timer? _minuteTimer;
+  bool _ticking = false;
+
+  // Sample the wall clock rather than adding minutes: wake, clock changes
+  // and a busy UI thread can all skip over a scheduled minute boundary.
+  void _syncTime() {
+    _minuteTimer?.cancel();
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (!_ticking ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      return;
+    }
+    final now = widget.now();
+    final previous = _wallTime.value;
+    final dayChanged = dateOnly(previous) != dateOnly(now);
+    if (dayChanged ||
+        previous.hour != now.hour ||
+        previous.minute != now.minute) {
+      _wallTime.value = now;
+      // Only a date change affects day headers and the active column.
+      if (dayChanged) setState(() {});
+    }
+    _minuteTimer = Timer(
+      // Round up to a millisecond so a sub-ms remainder never spins.
+      Duration(milliseconds: 60000 - now.second * 1000 - now.millisecond),
+      _syncTime,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final ticking =
+        TickerMode.valuesOf(context).enabled &&
+        WindowsGlassVisibility.visibleOf(context);
+    if (_ticking == ticking) return;
+    _ticking = ticking;
+    _syncTime();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => _syncTime();
+
   late final AnimationController _dropClock;
   static const double _timeRailWidth = 44;
   static const double _topInset = 8;
@@ -234,6 +284,8 @@ class CalendarGridState extends State<CalendarGrid>
   @override
   void initState() {
     super.initState();
+    _wallTime = ValueNotifier(widget.now());
+    WidgetsBinding.instance.addObserver(this);
     _timeController = _CalendarTimeScrollController(
       initialScrollOffset: widget.initialVerticalOffset,
     );
@@ -253,12 +305,16 @@ class CalendarGridState extends State<CalendarGrid>
   @override
   void didUpdateWidget(CalendarGrid oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.now != widget.now) _syncTime();
     // A sync or edit can arrive between two pointer samples.
     _pinchDays.clear();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _minuteTimer?.cancel();
+    _wallTime.dispose();
     _gridController.removeListener(_syncTimeRail);
     _timeController.removeListener(_syncGrid);
     _headerHorizontalController.removeListener(_syncHeaderHorizontal);
@@ -624,7 +680,7 @@ class CalendarGridState extends State<CalendarGrid>
     double contentWidth,
     Map<DateTime, CalendarDayLayout> days,
   ) {
-    final today = dateOnly(DateTime.now());
+    final today = dateOnly(_wallTime.value);
     final titleHeight = MediaQuery.textScalerOf(context).scale(12.5) * 1.15;
     final compactThreshold =
         widget.touchMode && _timeZoom < MobileTimeZoom.normal
@@ -959,7 +1015,21 @@ class CalendarGridState extends State<CalendarGrid>
                       ),
                     ),
                   ),
-                _buildCurrentTimeIndicator(palette, date),
+                if (_isTimeColumn(date))
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: RepaintBoundary(
+                        child: ValueListenableBuilder<DateTime>(
+                          valueListenable: _wallTime,
+                          builder: (context, now, _) => Stack(
+                            children: [
+                              _buildCurrentTimeIndicator(palette, date, now),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -1392,16 +1462,19 @@ class CalendarGridState extends State<CalendarGrid>
     );
   }
 
-  Widget _buildCurrentTimeIndicator(WeekGlassPalette palette, DateTime date) {
-    final now = DateTime.now();
-    final minute = DateTime.utc(
-      now.year,
-      now.month,
-      now.day,
-      now.hour,
-      now.minute,
-    ).difference(DateTime.utc(date.year, date.month, date.day)).inMinutes;
-    if (minute < _startMinute || minute > _endMinute) {
+  bool _isTimeColumn(DateTime date) {
+    final minute = _relativeMinute(_wallTime.value, date);
+    // A sleep schedule ending after midnight extends yesterday's column.
+    return minute >= 0 && minute < math.max(1440, _endMinute);
+  }
+
+  Widget _buildCurrentTimeIndicator(
+    WeekGlassPalette palette,
+    DateTime date,
+    DateTime now,
+  ) {
+    final minute = _relativeMinute(now, date).floor();
+    if (minute < _startMinute || minute >= _endMinute) {
       return const SizedBox.shrink();
     }
     final top = ((minute - _startMinute) / 60) * _hourHeight;
@@ -1410,51 +1483,50 @@ class CalendarGridState extends State<CalendarGrid>
       left: 0,
       right: 0,
       height: 1,
-      child: IgnorePointer(
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned.fill(child: ColoredBox(color: palette.currentTime)),
-            Positioned(
-              left: -3,
-              top: -3,
-              child: Container(
-                width: 7,
-                height: 7,
-                decoration: BoxDecoration(
-                  color: palette.currentTime,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: palette.currentTime.withValues(alpha: .2),
-                      blurRadius: 0,
-                      spreadRadius: 3,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Positioned(
-              left: 5,
-              top: -17,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                decoration: BoxDecoration(
-                  color: palette.currentTime,
-                  borderRadius: WeekGlassGeometry.corners,
-                ),
-                child: Text(
-                  _formatTime(minute),
-                  style: TextStyle(
-                    color: palette.onCurrentTime,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w700,
+      child: Stack(
+        key: const ValueKey('calendar-current-time'),
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(child: ColoredBox(color: palette.currentTime)),
+          Positioned(
+            left: -3,
+            top: -3,
+            child: Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(
+                color: palette.currentTime,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: palette.currentTime.withValues(alpha: .2),
+                    blurRadius: 0,
+                    spreadRadius: 3,
                   ),
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            left: 5,
+            top: top < 17 ? 4 : -17,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              decoration: BoxDecoration(
+                color: palette.currentTime,
+                borderRadius: WeekGlassGeometry.corners,
+              ),
+              child: Text(
+                _formatTime(minute % 1440),
+                style: TextStyle(
+                  color: palette.onCurrentTime,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

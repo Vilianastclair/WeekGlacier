@@ -2,15 +2,29 @@ import 'package:flutter/widgets.dart';
 import 'package:window_manager/window_manager.dart';
 
 /// The native host can be parked while its Flutter child still reports
-/// inactive (particularly when window_manager consumes WM_SIZE). Only gate
-/// glass painting here; focus changes belong to the shared material clock.
+/// inactive (particularly when window_manager consumes WM_SIZE). Gate only
+/// visual work that opts in. Unfocused visible windows remain visible.
 class WindowsGlassVisibility extends StatefulWidget {
   const WindowsGlassVisibility({super.key, required this.builder});
 
   final Widget Function(bool visible) builder;
 
+  static bool visibleOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_HostVisibility>()?.visible ??
+      true;
+
   @override
   State<WindowsGlassVisibility> createState() => _WindowsGlassVisibilityState();
+}
+
+class _HostVisibility extends InheritedWidget {
+  const _HostVisibility({required this.visible, required super.child});
+
+  final bool visible;
+
+  @override
+  bool updateShouldNotify(_HostVisibility oldWidget) =>
+      visible != oldWidget.visible;
 }
 
 class _WindowsGlassVisibilityState extends State<WindowsGlassVisibility>
@@ -45,7 +59,10 @@ class _WindowsGlassVisibilityState extends State<WindowsGlassVisibility>
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(!_hidden && !_minimized);
+  Widget build(BuildContext context) {
+    final visible = !_hidden && !_minimized;
+    return _HostVisibility(visible: visible, child: widget.builder(visible));
+  }
 
   @override
   void dispose() {
