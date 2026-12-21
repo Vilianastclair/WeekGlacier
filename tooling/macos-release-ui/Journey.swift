@@ -4,7 +4,12 @@ import AppKit
 import Vision
 final class JourneyTests: XCTestCase {
     private let app = XCUIApplication(bundleIdentifier:"com.viliana.weekglacier")
-    private var window:XCUIElement { app.windows.firstMatch }
+    private var window:XCUIElement {
+        let all=app.windows.allElementsBoundByIndex
+        if let biggest=all.max(by:{ ($0.frame.width*$0.frame.height) < ($1.frame.width*$1.frame.height) }),
+           biggest.frame.width > 100 && biggest.frame.height > 100 { return biggest }
+        return app.windows.firstMatch
+    }
     private func normalize(_ text:String)->String { text.filter{!$0.isWhitespace}.lowercased() }
     private func lines() throws -> [(String, CGRect)] {
         let req = VNRecognizeTextRequest()
@@ -114,8 +119,19 @@ final class JourneyTests: XCTestCase {
     private func readProfile(_ key:String, openCloud:Bool) throws {
         guard let current=NSRunningApplication.runningApplications(withBundleIdentifier:"com.viliana.weekglacier").first,
               current.bundleURL?.lastPathComponent=="WeekGlacier.app" else {throw NSError(domain:"ExpectedRunningPlanner",code:1)}
+        for safari in NSRunningApplication.runningApplications(withBundleIdentifier:"com.apple.Safari") where !safari.isTerminated {
+            safari.terminate()
+        }
+        Thread.sleep(forTimeInterval:0.5)
+        current.activate(options:[.activateIgnoringOtherApps])
         app.activate();XCTAssertTrue(window.waitForExistence(timeout:15))
+        Thread.sleep(forTimeInterval:0.4)
         if openCloud {_ = try requireRect("周五");try rail("云服务",0.889)}
+        if try visible("暂不合并",seconds:3) != nil {
+            print("WG_DIAG dismissing_merge_prompt")
+            try tap("暂不合并")
+            Thread.sleep(forTimeInterval:0.6)
+        }
         _ = try requireRect("云服务",15)
         let limit=Date().addingTimeInterval(40)
         repeat {

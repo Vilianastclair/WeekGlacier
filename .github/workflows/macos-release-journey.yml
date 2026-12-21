@@ -1,7 +1,7 @@
 name: WeekGlacier macOS app update
 on:
   push:
-    branches: [validation/macos-release-public-81]
+    branches: [validation/macos-release-public-83]
 permissions:
   contents: read
   actions: read
@@ -20,14 +20,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/image"
-          image="WeekGlacier-macOS-arm64-1.2.4.dmg"
-          gh release download v1.2.4 -R "$GITHUB_REPOSITORY" --pattern "$image" --dir "$RUNNER_TEMP/image"
-          (cd "$RUNNER_TEMP/image"; printf '%s  %s\n' d6eb12b03f2fa40e4c0fbd7adef88a9c5708f484b650f35d8357cb8386d12618 "$image" | shasum -a 256 --check --status)
+          image="WeekGlacier-macOS-arm64-1.2.6.dmg"
+          gh release download v1.2.6 -R "$GITHUB_REPOSITORY" --pattern "$image" --dir "$RUNNER_TEMP/image"
+          (cd "$RUNNER_TEMP/image"; printf '%s  %s\n' 2da3d102ecbb9b08075624481586fabddc5884d2e56761afed2300517fd7b532 "$image" | shasum -a 256 --check --status)
           package_run="$(cat tooling/macos-release-ui/package-run)"
           [[ "$package_run" =~ ^[1-9][0-9]*$ ]]
           echo "CANDIDATE_RUN=$package_run" >> "$GITHUB_ENV"
-          baseline="$(python3 tooling/macos-account/version.py a)"
-          successor="1.2.6+81"
+          baseline="1.2.6+81"
+          successor="1.2.8+83"
           printf 'BASELINE=%s\nSUCCESSOR=%s\n' "$baseline" "$successor" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/mount" "$HOME/Applications/WeekGlacierJourney"
           hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/mount" "$RUNNER_TEMP/image/WeekGlacier-macOS-arm64-${baseline%+*}.dmg"
