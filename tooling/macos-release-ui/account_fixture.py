@@ -86,8 +86,9 @@ try:
                 if u.netloc=='cloud.viliana.cn' and u.path=='/account':break
                 tab.wait_for_timeout(300)
             else:raise ValueError('normal signup did not complete')
-            enrolled.set();evidence('registered')
+            enrolled.set()
         finally:ctx.close();browser.close()
+    evidence('registered')
     # The server maintainer owns narrowly scoped disposal after observing B.
     password=None
     for _ in range(1800):

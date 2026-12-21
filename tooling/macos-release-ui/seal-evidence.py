@@ -6,7 +6,7 @@ from base64 import b64encode
 root=pathlib.Path(sys.argv[1])
 buf=io.BytesIO()
 with zipfile.ZipFile(buf,'w',compression=zipfile.ZIP_DEFLATED) as z:
-    for name in ('subject.json','update-result.json','baseline.json','successor.png','restart-prompt.png'):
+    for name in ('subject.json','update-result.json','baseline.json','successor.png','restart-prompt.png','baseline-fail.png','screen-fail.png'):
         path=root/name
         if path.is_file() and not path.is_symlink() and path.stat().st_size<20*1024*1024:
             z.write(path,name)

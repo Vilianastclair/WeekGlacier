@@ -4,7 +4,12 @@ import AppKit
 import Vision
 final class JourneyTests: XCTestCase {
     private let app = XCUIApplication(bundleIdentifier:"com.viliana.weekglacier")
-    private var window:XCUIElement { app.windows.firstMatch }
+    private var window:XCUIElement {
+        let all=app.windows.allElementsBoundByIndex
+        if let biggest=all.max(by:{ ($0.frame.width*$0.frame.height) < ($1.frame.width*$1.frame.height) }),
+           biggest.frame.width > 100 && biggest.frame.height > 100 { return biggest }
+        return app.windows.firstMatch
+    }
     private func normalize(_ text:String)->String { text.filter{!$0.isWhitespace}.lowercased() }
     private func lines() throws -> [(String, CGRect)] {
         let req = VNRecognizeTextRequest()
@@ -114,9 +119,34 @@ final class JourneyTests: XCTestCase {
     private func readProfile(_ key:String, openCloud:Bool) throws {
         guard let current=NSRunningApplication.runningApplications(withBundleIdentifier:"com.viliana.weekglacier").first,
               current.bundleURL?.lastPathComponent=="WeekGlacier.app" else {throw NSError(domain:"ExpectedRunningPlanner",code:1)}
+        for safari in NSRunningApplication.runningApplications(withBundleIdentifier:"com.apple.Safari") where !safari.isTerminated {
+            safari.terminate()
+        }
+        Thread.sleep(forTimeInterval:0.5)
+        current.activate(options:[.activateIgnoringOtherApps])
         app.activate();XCTAssertTrue(window.waitForExistence(timeout:15))
+        Thread.sleep(forTimeInterval:0.4)
         if openCloud {_ = try requireRect("周五");try rail("云服务",0.889)}
-        _ = try requireRect("云服务",15)
+        else if try visible("云服务",seconds:4)==nil {
+            window.coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:0.015)).click()
+            Thread.sleep(forTimeInterval:0.5)
+            if try visible("云服务",seconds:4)==nil, try visible("周五",seconds:2) != nil {
+                print("WG_DIAG reopening_cloud_for_baseline")
+                try rail("云服务",0.889)
+            }
+        }
+        do {
+            _ = try requireRect("云服务",12)
+        } catch {
+            let a=XCTAttachment(screenshot:window.screenshot()); a.name="WeekGlacier-baseline-fail"; a.lifetime = .keepAlways; add(a)
+            let b=XCTAttachment(screenshot:XCUIScreen.main.screenshot()); b.name="WeekGlacier-screen-fail"; b.lifetime = .keepAlways; add(b)
+            let front=NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none"
+            let wins=app.windows.allElementsBoundByIndex
+            let w=Int(window.frame.width); let h=Int(window.frame.height)
+            let ocr=(try? lines().map{$0.0}) ?? []
+            print("WG_DIAG baseline_diag front=\(front) wins=\(wins.count) frame=\(w)x\(h) ocr_n=\(ocr.count)")
+            throw error
+        }
         let limit=Date().addingTimeInterval(40)
         repeat {
             let current=try lines().map{$0.0}

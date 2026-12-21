@@ -25,6 +25,18 @@ finish() {
     touch "$root/finish"
     if [[ ! -e "$root/registered" && ! -e "$root/subject.json" ]]; then kill "$account" 2>/dev/null || true; fi
     wait "$account" || true; cat "$w/account-fixture.status"
+    if [[ ! -f "$root/profile-a" && -d "$w/testSignedInBaseline.xcresult" ]]; then
+      xcrun xcresulttool export attachments --path "$w/testSignedInBaseline.xcresult" --output-path "$w/baseline-fail-images" || true
+      "$py" - "$w/baseline-fail-images" "$root" <<'PY' || true
+import json,pathlib,shutil,sys
+d=pathlib.Path(sys.argv[1]); r=pathlib.Path(sys.argv[2])
+if (d/'manifest.json').is_file():
+  records=json.loads((d/'manifest.json').read_text())
+  for label,out in [('WeekGlacier-baseline-fail','baseline-fail.png'),('WeekGlacier-screen-fail','screen-fail.png')]:
+    imgs=[a['exportedFileName'] for t in records for a in t.get('attachments',[]) if a.get('suggestedHumanReadableName','').startswith(label) and a.get('exportedFileName','').endswith('.png')]
+    if imgs: shutil.copyfile(d/imgs[0], r/out)
+PY
+    fi
     if [[ -f "$root/profile-a" && -f "$root/planner.json" ]];then
       "$py" - "$root" <<'PY'
 import json,os,pathlib,sys
