@@ -574,7 +574,7 @@ class WeekGlassPalette extends ThemeExtension<WeekGlassPalette> {
       'rose' => (const Color(0xFFFFC1DF), const Color(0xFFA02460)),
       'warm_sand' => (const Color(0xFFFFEA9E), const Color(0xFF825808)),
       'slate' => (const Color(0xFFCEDCF8), const Color(0xFF334B7E)),
-      'rainbow' => (const Color(0xFFD8C6FF), const Color(0xFF2D2458)),
+      'rainbow' => (const Color(0xFFD3BCFF), const Color(0xFF2D2458)),
       _ => (const Color(0xFFBEE3FF), const Color(0xFF1C579A)),
     };
     if (isDark) {
