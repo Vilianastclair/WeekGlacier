@@ -18,7 +18,21 @@ uniform vec2 wake;
 uniform float daylightEvent;
 uniform vec3 secondaryTint;
 uniform float vibrant;
+uniform float prismatic;
 out vec4 fragColor;
+
+vec3 prismSpectrum(float t) {
+  t = clamp(t, 0., 1.);
+  vec3 c0 = vec3(1.00, .60, .44);
+  vec3 c1 = vec3(1.00, .38, .74);
+  vec3 c2 = vec3(.66, .44, 1.00);
+  vec3 c3 = vec3(.28, .70, 1.00);
+  vec3 c4 = vec3(.16, .94, .86);
+  if (t < .25) return mix(c0, c1, t * 4.);
+  if (t < .50) return mix(c1, c2, (t - .25) * 4.);
+  if (t < .75) return mix(c2, c3, (t - .50) * 4.);
+  return mix(c3, c4, (t - .75) * 4.);
+}
 
 void main() {
   vec2 uv = FlutterFragCoord().xy / resolution;
@@ -53,7 +67,19 @@ void main() {
   vec3 ice = mix(vec3(.76, .89, 1.), vec3(.65, .81, 1.), night);
   vec3 color;
   float alpha;
-  if (vibrant > .5) {
+  if (prismatic > .5) {
+    float axis = clamp(uv.x * .86 + uv.y * .14 + (pool - .5) * .20 + sin(time * .42) * .04, 0., 1.);
+    vec3 prism = prismSpectrum(axis);
+    float caustic = ribbon * .56 + sheen * .54 + max(0., ripple) * .35;
+    if (night > .5) {
+      color = mix(prism, vec3(1.), caustic * .48);
+      alpha = (.052 + pool * .165 + ribbon * .24 + sheen * .125 + ripple * .08) * strength;
+    } else {
+      color = mix(prism, vec3(1.), .08 + caustic * .60);
+      alpha = (.048 + pool * .15 + ribbon * .20 + sheen * .115 + ripple * .07) * strength;
+    }
+    alpha = clamp(max(0., alpha), 0., .56);
+  } else if (vibrant > .5) {
     float blend = clamp(uv.y * .68 + uv.x * .32 + (pool - .5) * .32, 0., 1.);
     vec3 dual = mix(tint, secondaryTint, blend);
     float glow = ribbon * .52 + sheen * .45;

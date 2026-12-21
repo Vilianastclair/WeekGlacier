@@ -574,7 +574,7 @@ class WeekGlassPalette extends ThemeExtension<WeekGlassPalette> {
       'rose' => (const Color(0xFFFFC1DF), const Color(0xFFA02460)),
       'warm_sand' => (const Color(0xFFFFEA9E), const Color(0xFF825808)),
       'slate' => (const Color(0xFFCEDCF8), const Color(0xFF334B7E)),
-      'rainbow' => (const Color(0xFFD3BCFF), const Color(0xFF342051)),
+      'rainbow' => (const Color(0xFFD8C6FF), const Color(0xFF2D2458)),
       _ => (const Color(0xFFBEE3FF), const Color(0xFF1C579A)),
     };
     if (isDark) {
@@ -585,7 +585,7 @@ class WeekGlassPalette extends ThemeExtension<WeekGlassPalette> {
         'rose' => (const Color(0xFF883262), const Color(0xFFFFD6EC)),
         'warm_sand' => (const Color(0xFF7B5E20), const Color(0xFFFFF0BD)),
         'slate' => (const Color(0xFF3A4E74), const Color(0xFFE3ECFF)),
-        'rainbow' => (const Color(0xFF543F88), const Color(0xFFFFFFFF)),
+        'rainbow' => (const Color(0xFF5D4894), const Color(0xFFF4F8FF)),
         _ => (const Color(0xFF235690), const Color(0xFFCEE9FF)),
       };
       return selected ? darkPair.$2 : darkPair.$1;

@@ -16,8 +16,22 @@ uniform vec2 wake;
 uniform float daylightEvent;
 uniform vec3 secondaryTint;
 uniform float vibrant;
+uniform float prismatic;
 uniform sampler2D lattice;
 out vec4 fragColor;
+
+vec3 prismSpectrum(float t) {
+  t = clamp(t, 0., 1.);
+  vec3 c0 = vec3(1.00, .60, .44);
+  vec3 c1 = vec3(1.00, .38, .74);
+  vec3 c2 = vec3(.66, .44, 1.00);
+  vec3 c3 = vec3(.28, .70, 1.00);
+  vec3 c4 = vec3(.16, .94, .86);
+  if (t < .25) return mix(c0, c1, t * 4.);
+  if (t < .50) return mix(c1, c2, (t - .25) * 4.);
+  if (t < .75) return mix(c2, c3, (t - .50) * 4.);
+  return mix(c3, c4, (t - .75) * 4.);
+}
 
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -65,7 +79,21 @@ void main() {
   vec3 ice = mix(vec3(.76, .89, 1.), vec3(.65, .81, 1.), night);
   vec3 color;
   float alpha;
-  if (vibrant > .5) {
+  if (prismatic > .5) {
+    // Follow the card's warm-to-cool prism axis, gently refracted by the lake
+    // field so caustics stay luminous instead of mixing opposite hues into grey.
+    float axis = clamp(uv.x * .86 + (1. - uv.y) * .14 + (lake - .5) * .22 + sin(time * .42) * .04, 0., 1.);
+    vec3 prism = prismSpectrum(axis);
+    float caustic = reflected * .56 + sheen * .54 + max(ripple, 0.) * .35;
+    if (night > .5) {
+      color = mix(prism, vec3(1.), caustic * .48);
+      alpha = (.055 + colorPool * .17 + reflected * .25 + sheen * .13 + max(ripple, 0.) * .085) * strength;
+    } else {
+      color = mix(prism, vec3(1.), .08 + caustic * .60);
+      alpha = (.050 + colorPool * .155 + reflected * .21 + sheen * .12 + max(ripple, 0.) * .075) * strength;
+    }
+    alpha = clamp(max(0., alpha), 0., .58);
+  } else if (vibrant > .5) {
     // Silky dual-tone flowing caustics layered over the vibrant gradient body.
     float blend = clamp((1. - uv.y) * .68 + uv.x * .32 + (colorPool - .5) * .36, 0., 1.);
     vec3 dual = mix(tint, secondaryTint, blend);

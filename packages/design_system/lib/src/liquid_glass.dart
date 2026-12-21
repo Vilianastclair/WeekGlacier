@@ -14,33 +14,55 @@ import 'weekglass_skin.dart';
 abstract final class LiquidGlass {
   static const defaultStrength = .72;
   static const maxStrength = 1.25;
-  // A fixed spectrum keeps the priority cue visible with motion or light off.
+  // A fixed clean prism arc keeps the priority cue visible with motion or light off.
   static const rainbow = LinearGradient(
-    begin: Alignment(-1, -.42),
-    end: Alignment(1, .42),
+    begin: Alignment(-1, -.36),
+    end: Alignment(1, .36),
     colors: [
-      Color(0xFFFFB541),
-      Color(0xFFFF6280),
-      Color(0xFFE361CC),
-      Color(0xFF9466FF),
-      Color(0xFF49ABFF),
-      Color(0xFF24DBB2),
+      Color(0xFFFFA466),
+      Color(0xFFFF64AD),
+      Color(0xFFA66BFF),
+      Color(0xFF47B0FF),
+      Color(0xFF2CE6CE),
     ],
   );
 
-  static LinearGradient _rainbowGlass(bool dark, bool vibrant) =>
-      LinearGradient(
+  static LinearGradient _rainbowGlass(bool dark, bool vibrant) {
+    if (dark) {
+      // Layer luminous translucent aurora-prism pigments directly over dark
+      // glass instead of lerping warm hues toward dark navy (which turns brown).
+      const stops = [
+        Color(0xFFFF6B8B),
+        Color(0xFFF654C4),
+        Color(0xFF9A63FF),
+        Color(0xFF3CA8FF),
+        Color(0xFF1EEBD4),
+      ];
+      final alpha = vibrant ? .68 : .44;
+      return LinearGradient(
         begin: rainbow.begin,
         end: rainbow.end,
-        colors: [
-          for (final pigment in rainbow.colors)
-            Color.lerp(
-              pigment,
-              dark ? const Color(0xFF121130) : Colors.white,
-              dark ? .55 : .46,
-            )!.withValues(alpha: vibrant ? .94 : .72),
-        ],
+        colors: [for (final pigment in stops) pigment.withValues(alpha: alpha)],
       );
+    }
+    const stops = [
+      Color(0xFFFF9F68),
+      Color(0xFFFF66AE),
+      Color(0xFFA66BFF),
+      Color(0xFF48B0FF),
+      Color(0xFF2CE6CD),
+    ];
+    final whiteMix = vibrant ? .16 : .28;
+    final alpha = vibrant ? .88 : .66;
+    return LinearGradient(
+      begin: rainbow.begin,
+      end: rainbow.end,
+      colors: [
+        for (final pigment in stops)
+          Color.lerp(pigment, Colors.white, whiteMix)!.withValues(alpha: alpha),
+      ],
+    );
+  }
   static ui.FragmentProgram? _program;
   static ui.FragmentProgram? _mobileProgram;
   static ui.Image? _noise;
@@ -153,8 +175,8 @@ abstract final class LiquidGlass {
     'rainbow' => (
       top: rainbow.colors.first,
       bottom: rainbow.colors.last,
-      rim: const Color(0xFF9354ED),
-      glow: const Color(0xFFAB52EA),
+      rim: const Color(0xFFA28CFF),
+      glow: const Color(0xFF8CAEFF),
     ),
     'lavender' => (
       top: const Color(0xFFF6E4FF),
@@ -207,8 +229,8 @@ abstract final class LiquidGlass {
     'rainbow' => (
       top: rainbow.colors.first,
       bottom: rainbow.colors.last,
-      rim: const Color(0xFFD7C3FF),
-      glow: const Color(0xFFCB84FF),
+      rim: const Color(0xFFDCE6FF),
+      glow: const Color(0xFF7EC4FF),
     ),
     'lavender' => (
       top: const Color(0xFF593199),
@@ -880,6 +902,7 @@ class _LakePainter extends CustomPainter {
     // Retain only the brushes for this surface size, not rasterized layers.
     // Clock ticks update the reflection uniforms, not the static gradients.
     final useVibrant = _useVibrant;
+    final rainbow = !background && colorKey == 'rainbow';
     // Size and pigment uniforms stay fixed for the lifetime of these brushes.
     // Only time and pointer state need to cross into the shader on each tick.
     if (strength > 0 && shader != null) {
@@ -897,14 +920,14 @@ class _LakePainter extends CustomPainter {
         ..setFloat(19, secondaryTint.r)
         ..setFloat(20, secondaryTint.g)
         ..setFloat(21, secondaryTint.b)
-        ..setFloat(22, _useVibrant ? 1.0 : 0.0);
+        ..setFloat(22, _useVibrant ? 1.0 : 0.0)
+        ..setFloat(23, rainbow ? 1.0 : 0.0);
     }
     final stops = !useVibrant
         ? null
         : dark
         ? LiquidGlass.vibrantDarkGradient(colorKey)
         : LiquidGlass.vibrantLightGradient(colorKey);
-    final rainbow = !background && colorKey == 'rainbow';
     if (rainbow) {
       _fill = Paint()
         ..shader = LiquidGlass._rainbowGlass(
@@ -956,24 +979,38 @@ class _LakePainter extends CustomPainter {
       _reflection = Paint()
         ..shader =
             shader ??
-            LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                tint.withValues(
-                  alpha:
-                      (useVibrant ? .18 : (daylightEvent ? .27 : .13)) *
-                      strength,
-                ),
-                secondaryTint.withValues(
-                  alpha:
-                      (useVibrant ? .24 : (daylightEvent ? .08 : .04)) *
-                      strength,
-                ),
-              ],
-            ).createShader(rect);
+            (rainbow
+                ? LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Colors.white.withValues(
+                        alpha: (dark ? .20 : .28) * strength,
+                      ),
+                      const Color(0xFFE8F4FF).withValues(
+                        alpha: (dark ? .14 : .18) * strength,
+                      ),
+                    ],
+                  )
+                : LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      tint.withValues(
+                        alpha:
+                            (useVibrant ? .18 : (daylightEvent ? .27 : .13)) *
+                            strength,
+                      ),
+                      secondaryTint.withValues(
+                        alpha:
+                            (useVibrant ? .24 : (daylightEvent ? .08 : .04)) *
+                            strength,
+                      ),
+                    ],
+                  ))
+                .createShader(rect);
     }
-    if (useVibrant) {
+    if (useVibrant || rainbow) {
       _sheen = Paint()
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
@@ -981,7 +1018,9 @@ class _LakePainter extends CustomPainter {
           stops: const [0, .38],
           colors: [
             Colors.white.withValues(
-              alpha: dark ? (elevated ? .22 : .14) : (elevated ? .48 : .36),
+              alpha: dark
+                  ? (elevated ? .22 : (useVibrant ? .14 : .11))
+                  : (elevated ? .48 : (useVibrant ? .36 : .30)),
             ),
             Colors.white.withValues(alpha: 0),
           ],
@@ -992,7 +1031,20 @@ class _LakePainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = useVibrant && elevated ? 1.4 : 1.0;
       if (rainbow) {
-        _rim!.shader = LiquidGlass.rainbow.createShader(rect);
+        _rim!.shader = LinearGradient(
+          begin: LiquidGlass.rainbow.begin,
+          end: LiquidGlass.rainbow.end,
+          colors: [
+            for (final pigment in LiquidGlass.rainbow.colors)
+              Color.lerp(
+                pigment,
+                Colors.white,
+                dark ? (elevated ? .38 : .28) : (elevated ? .22 : .36),
+              )!.withValues(
+                alpha: dark ? (elevated ? .74 : .50) : (elevated ? .94 : .82),
+              ),
+          ],
+        ).createShader(rect);
       } else if (stops != null) {
         _rim!.shader = LinearGradient(
           begin: Alignment.topCenter,
