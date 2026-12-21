@@ -393,6 +393,91 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     }
   }
 
+  Widget _colorPicker(WeekGlassPalette palette) => LayoutBuilder(
+    builder: (context, bounds) {
+      // Keep all eight choices together on phones. On very
+      // narrow screens use two even rows, not a lone dot.
+      final columns = bounds.maxWidth >= 244 ? EventColor.values.length : 4;
+      final gap = ((bounds.maxWidth - columns * 27) / (columns - 1))
+          .clamp(4.0, 11.0)
+          .floorToDouble();
+      return SizedBox(
+        width: columns * 27 + (columns - 1) * gap,
+        child: Wrap(
+          spacing: gap,
+          runSpacing: 9,
+          children: EventColor.values.map((color) {
+            final selected = _color == color;
+            final rainbow = color == EventColor.rainbow;
+            return Tooltip(
+              message: color.label,
+              child: Semantics(
+                selected: selected,
+                button: true,
+                child: InkWell(
+                  borderRadius: WeekGlassGeometry.corners,
+                  onTap: () => setState(() => _color = color),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 140),
+                    width: 27,
+                    height: 27,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: rainbow ? LiquidGlass.rainbow : null,
+                      color: rainbow
+                          ? null
+                          : palette.eventColor(
+                              color.key,
+                              selected:
+                                  Theme.of(context).brightness ==
+                                  Brightness.dark,
+                            ),
+                      border: Border.all(
+                        color: selected ? palette.text : palette.lineStrong,
+                        width: selected ? 1.5 : 1,
+                      ),
+                      boxShadow: selected
+                          ? [
+                              BoxShadow(
+                                color: palette.accent.withValues(alpha: .18),
+                                blurRadius: 0,
+                                spreadRadius: 3,
+                              ),
+                            ]
+                          : null,
+                    ),
+                    child: selected || rainbow
+                        ? Icon(
+                            selected
+                                ? Icons.check_rounded
+                                : Icons.auto_awesome_rounded,
+                            size: rainbow ? 16 : 14,
+                            color: rainbow
+                                ? Colors.white
+                                : Theme.of(context).brightness ==
+                                      Brightness.dark
+                                ? Theme.of(context).colorScheme.onPrimary
+                                : palette.eventColor(color.key, selected: true),
+                            shadows: rainbow
+                                ? const [
+                                    Shadow(
+                                      color: Color(0x990F1438),
+                                      blurRadius: 3,
+                                    ),
+                                  ]
+                                : null,
+                          )
+                        : null,
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+      );
+    },
+  );
+
   Widget _repeatControls(WeekGlassPalette palette) {
     if (widget.event?.seriesId != null ||
         widget.event?.recurrenceRule != null) {
@@ -692,67 +777,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                         const SizedBox(height: 17),
                         _fieldLabel('日程颜色', palette),
                         const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 11,
-                          runSpacing: 9,
-                          children: EventColor.values.map((color) {
-                            final selected = _color == color;
-                            return Tooltip(
-                              message: color.label,
-                              child: InkWell(
-                                borderRadius: WeekGlassGeometry.corners,
-                                onTap: () => setState(() => _color = color),
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 140),
-                                  width: 27,
-                                  height: 27,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: palette.eventColor(
-                                      color.key,
-                                      selected:
-                                          Theme.of(context).brightness ==
-                                          Brightness.dark,
-                                    ),
-                                    border: Border.all(
-                                      color: selected
-                                          ? palette.text
-                                          : palette.lineStrong,
-                                      width: selected ? 1.5 : 1,
-                                    ),
-                                    boxShadow: selected
-                                        ? [
-                                            BoxShadow(
-                                              color: palette.accent.withValues(
-                                                alpha: .18,
-                                              ),
-                                              blurRadius: 0,
-                                              spreadRadius: 3,
-                                            ),
-                                          ]
-                                        : null,
-                                  ),
-                                  child: selected
-                                      ? Icon(
-                                          Icons.check_rounded,
-                                          size: 14,
-                                          color:
-                                              Theme.of(context).brightness ==
-                                                  Brightness.dark
-                                              ? Theme.of(context)
-                                                    .colorScheme
-                                                    .onPrimary
-                                              : palette.eventColor(
-                                                  color.key,
-                                                  selected: true,
-                                                ),
-                                        )
-                                      : null,
-                                ),
-                              ),
-                            );
-                          }).toList(),
-                        ),
+                        _colorPicker(palette),
                         _repeatControls(palette),
                         const SizedBox(height: 8),
                         Material(

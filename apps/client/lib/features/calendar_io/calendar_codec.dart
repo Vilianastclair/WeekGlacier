@@ -808,6 +808,7 @@ class CalendarCodec {
     EventColor.rose: '#FFC1DF',
     EventColor.warmSand: '#FFEA9E',
     EventColor.slate: '#CEDCF8',
+    EventColor.rainbow: '#D3BCFF',
   };
 
   static EventColor? _color(String value) {

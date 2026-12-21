@@ -1056,11 +1056,27 @@ class CalendarGridState extends State<CalendarGrid>
                 for (final event in events)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      Icons.schedule_rounded,
-                      color: WeekGlassPalette.of(context)
-                          .eventColor(event.color.key, selected: true),
-                    ),
+                    leading: event.color == EventColor.rainbow
+                        ? const DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LiquidGlass.rainbow,
+                              shape: BoxShape.circle,
+                            ),
+                            child: SizedBox.square(
+                              dimension: 24,
+                              child: Icon(
+                                Icons.auto_awesome_rounded,
+                                size: 15,
+                                color: Colors.white,
+                                semanticLabel: '重要日程',
+                              ),
+                            ),
+                          )
+                        : Icon(
+                            Icons.schedule_rounded,
+                            color: WeekGlassPalette.of(context)
+                                .eventColor(event.color.key, selected: true),
+                          ),
                     title: Text(event.title.isEmpty ? '预留时间' : event.title),
                     subtitle: Text(
                       '${_formatTime(event.startLocal.hour * 60 + event.startLocal.minute)} – ${_formatTime(event.endLocal.hour * 60 + event.endLocal.minute)}',

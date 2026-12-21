@@ -270,6 +270,32 @@ void main() {
     c.dispose();
   });
 
+  testWidgets('small phone can save a new rainbow event in dark mode', (
+    tester,
+  ) async {
+    size(tester, const Size(320, 568));
+    final c = await mobileFixture();
+    await tester.pumpWidget(mobileApp(c, mode: ThemeMode.dark));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mobile-action-create')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, '论文提交');
+    final swatch = find.byTooltip('炫彩');
+    await tester.ensureVisible(swatch);
+    await tester.pumpAndSettle();
+    await tester.tap(swatch);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('保存日程'));
+    await tester.pumpAndSettle();
+    expect(
+      c.events.singleWhere((e) => e.title == '论文提交').color,
+      EventColor.rainbow,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    c.dispose();
+  });
+
   testWidgets('small phone editor remains usable above the keyboard', (
     tester,
   ) async {

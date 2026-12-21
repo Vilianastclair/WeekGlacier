@@ -223,10 +223,13 @@ void main() {
   });
   test('repeat import is idempotent, updates unchanged courses, preserves local edits/colors/deletions', () {
     final original = expand(payload());
+    final key = WhuTimetable.parse(payload()).courseKeys.single;
+    final index = int.parse(key.substring(0, 4), radix: 16) % 7;
+    expect(original.first.color, EventColor.values[index]);
     final colored = original[0].withDetails(
       title: original[0].title,
       notes: original[0].notes,
-      color: EventColor.slate,
+      color: EventColor.rainbow,
     );
     final edited = original[1].withDetails(
       title: '自己改的名字',
@@ -245,7 +248,7 @@ void main() {
     expect(plan.keptEdits, 1);
     expect(plan.keptDeleted, 1);
     expect(plan.added, 0);
-    expect(plan.changes.first.color, EventColor.slate);
+    expect(plan.changes.first.color, EventColor.rainbow);
     final equal = CourseImportPlan.compare(
       incoming: original,
       previous: original,

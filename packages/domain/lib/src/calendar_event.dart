@@ -6,6 +6,7 @@ enum EventColor {
   rose,
   warmSand,
   slate,
+  rainbow,
 }
 
 extension EventColorPresentation on EventColor {
@@ -17,6 +18,7 @@ extension EventColorPresentation on EventColor {
     EventColor.rose => 'rose',
     EventColor.warmSand => 'warm_sand',
     EventColor.slate => 'slate',
+    EventColor.rainbow => 'rainbow',
   };
 
   String get label => switch (this) {
@@ -27,6 +29,7 @@ extension EventColorPresentation on EventColor {
     EventColor.rose => '蔷薇',
     EventColor.warmSand => '琥珀',
     EventColor.slate => '月灰',
+    EventColor.rainbow => '炫彩',
   };
 
   static EventColor fromKey(String? value) => switch (value) {
@@ -36,6 +39,7 @@ extension EventColorPresentation on EventColor {
     'rose' => EventColor.rose,
     'warm_sand' => EventColor.warmSand,
     'slate' => EventColor.slate,
+    'rainbow' => EventColor.rainbow,
     _ => EventColor.mistBlue,
   };
 }

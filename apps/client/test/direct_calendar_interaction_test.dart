@@ -57,6 +57,37 @@ void main() {
     ValueKey('day-lane-${DateTime(2026, 11, 3).toIso8601String()}'),
   );
 
+  testWidgets('highlight an event, reopen it and restore the original color', (
+    tester,
+  ) async {
+    final c = await mount(tester, event: task('priority', notes: '带上笔记'));
+    for (final color in [EventColor.rainbow, EventColor.mistBlue]) {
+      await tester.tap(find.byKey(const ValueKey('event-priority')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('调整'));
+      await tester.pumpAndSettle();
+      final selected = find.byTooltip(c.events.single.color.label);
+      expect(
+        find.descendant(
+          of: selected,
+          matching: find.byIcon(Icons.check_rounded),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip(color.label));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('保存日程'));
+      await tester.pumpAndSettle();
+      expect(c.events.single.color, color);
+      expect(c.events.single.notes, '带上笔记');
+      expect(
+        find.bySemanticsLabel(RegExp('^重要日程，阅读笔记')),
+        color == EventColor.rainbow ? findsOneWidget : findsNothing,
+      );
+    }
+    expect(card(), findsOneWidget);
+  });
+
   testWidgets('tiny event between appointments never creates false columns', (
     tester,
   ) async {

@@ -42,6 +42,17 @@ void main() {
     expect(loaded.single.startUtc, event.startUtc);
     expect(loaded.single.endUtc, event.endUtc);
     expect(loaded.single.timeZoneId, 'Asia/Shanghai');
+
+    await repository.save(
+      loaded.single.withDetails(
+        title: event.title,
+        notes: event.notes,
+        color: EventColor.rainbow,
+      ),
+    );
+    final edited = (await repository.getAllEvents()).single;
+    expect(edited.id, event.id);
+    expect(edited.color, EventColor.rainbow);
   });
 
   test('all-day events are found by a range within their date', () async {

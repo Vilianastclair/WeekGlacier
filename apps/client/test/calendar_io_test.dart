@@ -289,6 +289,22 @@ void main() {
     expect(result.messages.join(), contains('夏令时'));
   });
 
+  test('rainbow retains its key across all calendar formats', () {
+    final event = example();
+    final marked = event.withDetails(
+      title: event.title,
+      notes: event.notes,
+      color: EventColor.rainbow,
+    );
+    expect(marked.color.label, '炫彩');
+    for (final format in CalendarFileFormat.values) {
+      final encoded = codec.encode([marked], format);
+      expect(encoded, contains('rainbow'), reason: format.name);
+      final result = decode(encoded, format: format);
+      expect(result.events.single.color, EventColor.rainbow, reason: format.name);
+    }
+  });
+
   test('JSON, ICS and CSV preserve Unicode, time, notes and color', () {
     for (final format in CalendarFileFormat.values) {
       final source = example();

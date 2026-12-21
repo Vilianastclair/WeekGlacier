@@ -137,6 +137,7 @@ void main() {
       'rose',
       'warm_sand',
       'slate',
+      'rainbow',
       'blue',
     ];
     for (final brightness in Brightness.values) {

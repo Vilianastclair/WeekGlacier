@@ -120,6 +120,7 @@ class _EventDetailsState extends State<_EventDetails> {
   Widget build(BuildContext context) {
     final palette = WeekGlassPalette.of(context);
     final event = widget.event;
+    final rainbow = event.color == EventColor.rainbow;
     final notes = event.notes?.trim();
     final time =
         '${DateFormat('M月d日 EEEE', 'zh_CN').format(event.startLocal)}\n'
@@ -147,12 +148,16 @@ class _EventDetailsState extends State<_EventDetails> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Padding(
-                        padding: const EdgeInsets.only(top: 10, right: 10),
+                        padding: EdgeInsets.only(
+                          top: rainbow ? 7 : 10,
+                          right: 10,
+                        ),
                         child: Container(
-                          width: 7,
-                          height: 7,
+                          width: rainbow ? 14 : 7,
+                          height: rainbow ? 14 : 7,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
+                            gradient: rainbow ? LiquidGlass.rainbow : null,
                             color: palette.eventColor(
                               event.color.key,
                               selected: true,

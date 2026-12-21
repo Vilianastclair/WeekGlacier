@@ -14,6 +14,33 @@ import 'weekglass_skin.dart';
 abstract final class LiquidGlass {
   static const defaultStrength = .72;
   static const maxStrength = 1.25;
+  // A fixed spectrum keeps the priority cue visible with motion or light off.
+  static const rainbow = LinearGradient(
+    begin: Alignment(-1, -.42),
+    end: Alignment(1, .42),
+    colors: [
+      Color(0xFFFFB541),
+      Color(0xFFFF6280),
+      Color(0xFFE361CC),
+      Color(0xFF9466FF),
+      Color(0xFF49ABFF),
+      Color(0xFF24DBB2),
+    ],
+  );
+
+  static LinearGradient _rainbowGlass(bool dark, bool vibrant) =>
+      LinearGradient(
+        begin: rainbow.begin,
+        end: rainbow.end,
+        colors: [
+          for (final pigment in rainbow.colors)
+            Color.lerp(
+              pigment,
+              dark ? const Color(0xFF121130) : Colors.white,
+              dark ? .55 : .46,
+            )!.withValues(alpha: vibrant ? .94 : .72),
+        ],
+      );
   static ui.FragmentProgram? _program;
   static ui.FragmentProgram? _mobileProgram;
   static ui.Image? _noise;
@@ -74,6 +101,7 @@ abstract final class LiquidGlass {
       value.isFinite ? value.clamp(0, maxStrength) : defaultStrength;
 
   static Color tint(String key) => switch (key) {
+    'rainbow' => const Color(0xFFFF78AC),
     'lavender' => const Color.fromRGBO(190, 126, 250, 1),
     'sage_green' => const Color.fromRGBO(68, 212, 198, 1),
     'soft_peach' => const Color.fromRGBO(255, 162, 108, 1),
@@ -85,6 +113,7 @@ abstract final class LiquidGlass {
 
   /// Pigments for daylight event glass, before mixing with the lake light.
   static Color daylightEventTint(String key) => switch (key) {
+    'rainbow' => const Color(0xFFFF7291),
     'lavender' => const Color(0xFFB35BFF),
     'sage_green' => const Color(0xFF22C7B4),
     'soft_peach' => const Color(0xFFFF8A47),
@@ -96,6 +125,7 @@ abstract final class LiquidGlass {
 
   /// Harmonious neighboring pigment for dual-tone flowing gradients in daylight.
   static Color daylightSecondaryTint(String key) => switch (key) {
+    'rainbow' => const Color(0xFF31DED5),
     'lavender' => const Color(0xFFE77DFF),
     'sage_green' => const Color(0xFF6CF0CA),
     'soft_peach' => const Color(0xFFFFC26B),
@@ -107,6 +137,7 @@ abstract final class LiquidGlass {
 
   /// Harmonious neighboring pigment for dual-tone flowing gradients at night.
   static Color darkSecondaryTint(String key) => switch (key) {
+    'rainbow' => const Color(0xFF57D9FF),
     'lavender' => const Color(0xFFE58FFF),
     'sage_green' => const Color(0xFF5CF2D6),
     'soft_peach' => const Color(0xFFFFB57A),
@@ -119,6 +150,12 @@ abstract final class LiquidGlass {
   /// Luminous dual-tone gradient stops for vibrant daylight event cards.
   static ({Color top, Color bottom, Color rim, Color glow})
   vibrantLightGradient(String key) => switch (key) {
+    'rainbow' => (
+      top: rainbow.colors.first,
+      bottom: rainbow.colors.last,
+      rim: const Color(0xFF9354ED),
+      glow: const Color(0xFFAB52EA),
+    ),
     'lavender' => (
       top: const Color(0xFFF6E4FF),
       bottom: const Color(0xFFD89EFF),
@@ -167,6 +204,12 @@ abstract final class LiquidGlass {
   static ({Color top, Color bottom, Color rim, Color glow}) vibrantDarkGradient(
     String key,
   ) => switch (key) {
+    'rainbow' => (
+      top: rainbow.colors.first,
+      bottom: rainbow.colors.last,
+      rim: const Color(0xFFD7C3FF),
+      glow: const Color(0xFFCB84FF),
+    ),
     'lavender' => (
       top: const Color(0xFF593199),
       bottom: const Color(0xFF8C52E0),
@@ -212,6 +255,7 @@ abstract final class LiquidGlass {
   };
 
   static double phase(String key) => switch (key) {
+    'rainbow' => 51.1,
     'lavender' => 7.3,
     'sage_green' => 14.6,
     'soft_peach' => 21.9,
@@ -860,7 +904,14 @@ class _LakePainter extends CustomPainter {
         : dark
         ? LiquidGlass.vibrantDarkGradient(colorKey)
         : LiquidGlass.vibrantLightGradient(colorKey);
-    if (stops != null) {
+    final rainbow = !background && colorKey == 'rainbow';
+    if (rainbow) {
+      _fill = Paint()
+        ..shader = LiquidGlass._rainbowGlass(
+          dark,
+          useVibrant,
+        ).createShader(rect);
+    } else if (stops != null) {
       // Scale smoothly with strength so 0% stays bare glass, 72% (default) is
       // crisp and lively, and 125% delivers maximum saturation.
       final power = (strength / LiquidGlass.defaultStrength).clamp(0.0, 1.35);
@@ -940,7 +991,9 @@ class _LakePainter extends CustomPainter {
       _rim = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = useVibrant && elevated ? 1.4 : 1.0;
-      if (stops != null) {
+      if (rainbow) {
+        _rim!.shader = LiquidGlass.rainbow.createShader(rect);
+      } else if (stops != null) {
         _rim!.shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,

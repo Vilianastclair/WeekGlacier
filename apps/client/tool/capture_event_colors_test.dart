@@ -34,7 +34,7 @@ final _events = [
   _event('library', '图书馆自习', 2, 825, 990, EventColor.mistBlue),
   _event('revisions', '整理项目资料', 2, 1045, 1190, EventColor.slate),
   _event('walk', '散步', 2, 1110, 1190, EventColor.lavender),
-  _event('discussion', '项目讨论', 3, 495, 595, EventColor.lavender),
+  _event('discussion', '项目答辩', 3, 495, 595, EventColor.rainbow),
   _event('lecture', '材料实验与报告', 3, 625, 755, EventColor.softPeach),
   _event('review', '每周回顾', 3, 849, 941, EventColor.warmSand),
   _event('writing', '写作练习', 4, 540, 685, EventColor.slate),

@@ -42,6 +42,61 @@ const _colors = ['rose', 'sage_green'];
 }
 
 void main() {
+  testWidgets('priority glass retains warm and cool ends without motion', (
+    tester,
+  ) async {
+    await tester.runAsync(LiquidGlass.load);
+    final key = GlobalKey();
+    for (final dark in [false, true]) {
+      for (final style in LiquidGlassCardStyle.values) {
+        for (final strength in [0.0, LiquidGlass.defaultStrength]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: dark ? WeekGlassTheme.dark() : WeekGlassTheme.light(),
+              themeAnimationDuration: Duration.zero,
+              home: LiquidGlassScope(
+                motion: false,
+                cardStyle: style,
+                strength: strength,
+                child: Center(
+                  child: RepaintBoundary(
+                    key: key,
+                    child: const SizedBox(
+                      width: 144,
+                      height: 84,
+                      child: LiquidGlassSurface.event(
+                        colorKey: 'rainbow',
+                        child: SizedBox.expand(),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          final pixels = (await tester.runAsync(() async {
+            final boundary =
+                key.currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary;
+            final image = await boundary.toImage();
+            final bytes = await image.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            );
+            image.dispose();
+            return bytes!.buffer.asUint8List();
+          }))!;
+          int redMinusBlue(int x) {
+            final i = (42 * 144 + x) * 4;
+            return pixels[i] - pixels[i + 2];
+          }
+
+          expect(redMinusBlue(12), greaterThan(15));
+          expect(redMinusBlue(132), lessThan(-15));
+        }
+      }
+    }
+  });
+
   for (final mobile in [false, true]) {
     testWidgets(
       '${mobile ? 'Phone' : 'Desktop'} crystal event light is colorful and transmissive',

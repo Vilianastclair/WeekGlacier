@@ -71,6 +71,15 @@ def test_empty_title_replay_and_conflict_are_atomic(client):
     assert client.get('/v1/sync/batches/' + conflict['batch_id']).status_code == 404
 
 
+def test_rainbow_color_survives_sync(client):
+    value = dict(event(), color_key='rainbow')
+    checked(client.post('/v1/sync/batches', json=batch(client, [value])), 'Receipt')
+    snapshot = checked(client.post('/v1/sync/snapshots'), 'SnapshotPage')
+    assert snapshot['records'][0]['event'] == value
+    invalid = dict(event(), color_key='unknown')
+    assert client.post('/v1/sync/batches', json=batch(client, [invalid])).status_code == 422
+
+
 def test_deletion_requires_current_revision_and_restore_is_explicit(client):
     value = event()
     first = checked(client.post('/v1/sync/batches', json=batch(client, [value])), 'Receipt')

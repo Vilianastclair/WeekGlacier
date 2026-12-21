@@ -174,6 +174,17 @@ class WhuCourseMeeting {
 }
 
 class WhuTimetable {
+  // Keep course colors stable when manual highlights are added.
+  static const _courseColors = [
+    EventColor.mistBlue,
+    EventColor.lavender,
+    EventColor.sageGreen,
+    EventColor.softPeach,
+    EventColor.rose,
+    EventColor.warmSand,
+    EventColor.slate,
+  ];
+
   const WhuTimetable({
     required this.meetings,
     required this.warnings,
@@ -379,11 +390,11 @@ class WhuTimetable {
             title: m.title,
             notes: notes,
             color:
-                EventColor.values[int.parse(
+                _courseColors[int.parse(
                       m.courseKey.substring(0, 4),
                       radix: 16,
                     ) %
-                    EventColor.values.length],
+                    _courseColors.length],
             startLocal: DateTime(date.year, date.month, date.day, 0, start),
             endLocal: DateTime(date.year, date.month, date.day, 0, end),
             timeZoneId: 'Asia/Shanghai',

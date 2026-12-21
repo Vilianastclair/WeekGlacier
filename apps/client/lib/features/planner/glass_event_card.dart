@@ -89,7 +89,9 @@ class _GlassEventCardState extends State<GlassEventCard> {
             container: true,
             button: true,
             excludeSemantics: true,
-            label: '$title，$time',
+            label: widget.event.color == EventColor.rainbow
+                ? '重要日程，$title，$time'
+                : '$title，$time',
             hint: widget.touchMode ? '轻点查看或调整，长按后拖动时间' : null,
             onTap: widget.onTap,
             child: NotesHover(
@@ -298,7 +300,9 @@ class _GlassEventCardState extends State<GlassEventCard> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: palette.muted,
+                              color: widget.event.color == EventColor.rainbow
+                                  ? ink
+                                  : palette.muted,
                               fontSize: 11,
                               height: 1.4,
                             ),
